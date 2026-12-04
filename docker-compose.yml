@@ -1,0 +1,23 @@
+# Local development stack for Job Fit Copilot.
+# Credentials below are for local development only (see docs/DECISIONS.md, ADR-008 and ADR-011).
+services:
+  db:
+    image: pgvector/pgvector:pg17
+    container_name: jfc-db
+    environment:
+      POSTGRES_USER: jfc
+      POSTGRES_PASSWORD: jfc
+      POSTGRES_DB: jfc
+    ports:
+      - "5432:5432"
+    volumes:
+      - jfc-db-data:/var/lib/postgresql/data
+      - ./docker/db/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U jfc -d jfc"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  jfc-db-data:

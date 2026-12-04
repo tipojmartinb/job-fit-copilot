@@ -8,7 +8,7 @@ Backend of Job Fit Copilot. It owns the database, the LLM integration (Gemini), 
 
 ## Current status
 
-**Day 0 — planning.** No application code and no tests yet. The NestJS scaffold is planned for Day 1. How to run will be added then.
+**Day 1 — in progress.** NestJS 12 scaffold in place (sample `AppController`/`AppService`, one unit test). Postgres + pgvector runs via `docker compose up -d --wait` from the repository root. Application modules below are not implemented yet.
 
 ## Planned module layout
 
@@ -20,6 +20,16 @@ Backend of Job Fit Copilot. It owns the database, the LLM integration (Gemini), 
 ## Tech stack (planned)
 
 NestJS, TypeScript (strict), TypeORM with raw SQL for vector operations, Postgres + pgvector, Gemini free tier, Docker Compose (`docker-compose.yml` at the repository root; see ADR-011 in [`../docs/DECISIONS.md`](../docs/DECISIONS.md)).
+
+## Framework notes (NestJS 12)
+
+- This NestJS version may be newer than an agent's training data: https://docs.nestjs.com/llms.txt indexes the docs (one markdown page per chapter).
+- ESM only: relative imports end in `.js`, `__dirname` does not exist (use `import.meta.dirname`).
+- Tests run on Vitest (`npm test`, `npm run test:e2e`): mocks are `vi.fn()`, not `jest.fn()`. Unit tests sit beside the code as `*.spec.ts`; e2e tests in `test/`.
+- Prefer first-party packages before third-party ones: `@nestjs/config`, `@nestjs/terminus` (health), `@nestjs/typeorm`, `@nestjs/swagger`, `@nestjs/resilience` (retries/timeouts), `@nestjs/throttler`.
+- Official NestJS agent skills are vendored in `.agents/skills/` (and `.claude/skills/` for Claude Code); `CLAUDE.md` points to this file.
+- Lint with oxlint (`npm run lint`), format with Prettier (`npm run format`).
+- The scaffold includes NestJS Observe (`ObserveModule`); it sends no telemetry unless `OBSERVE_APP_KEY` is set, which this project does not do.
 
 ## Conventions
 
