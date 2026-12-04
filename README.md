@@ -1,0 +1,36 @@
+# Job Fit Copilot
+
+An LLM-powered tool that analyzes job postings against a CV and reports, with cited evidence, how well the candidate fits.
+
+## What it does
+
+1. **Requirement extraction.** Given a job posting, an LLM extracts requirements (stack, years of experience, location, work authorization, modality, hours) as JSON that is validated against a schema.
+2. **Semantic matching.** The CV is split into evidence items, embedded, and stored in Postgres with pgvector. Each requirement is matched to the most similar CV evidence by vector search.
+3. **Coverage verdicts.** The LLM judges each requirement as `covered`, `partial` or `missing`, citing the CV evidence it relied on.
+4. **Red flags.** The tool flags blockers such as US-only roles, work-authorization requirements, and incompatible working hours.
+
+## Why it exists
+
+I built it for my own job search: reading many postings and deciding which ones are worth applying to is repetitive and error-prone. It is also a portfolio project that shows shipped LLM features, embeddings and vector search, evals on real data, and a workflow where I direct AI coding agents and review their output.
+
+## Repository layout
+
+This is a single repository (monorepo) containing the backend, the frontend and the project documentation.
+
+```
+job-fit-copilot/
+├── README.md                  this file
+├── AGENTS.md                  guide for AI agents analyzing this repository
+├── docs/
+│   ├── PLAN.md                one-week MVP plan, architecture, draft API and data model
+│   └── DECISIONS.md           architecture decision records (ADRs)
+├── api/                       backend (NestJS) — not scaffolded yet
+├── web/                       frontend (Next.js) — not scaffolded yet
+└── docker-compose.yml         planned (Day 1), at the repository root
+```
+
+See [`docs/PLAN.md`](docs/PLAN.md) for the plan and [`docs/DECISIONS.md`](docs/DECISIONS.md) for the decisions and trade-offs.
+
+## Status
+
+**Day 0 — planning.** The repository structure and documentation exist; `api/` and `web/` contain only their own README and AGENTS.md. There is no application code yet.
