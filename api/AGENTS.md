@@ -29,7 +29,8 @@ NestJS, TypeScript (strict), TypeORM with raw SQL for vector operations, Postgre
 - Prefer first-party packages before third-party ones: `@nestjs/config`, `@nestjs/terminus` (health), `@nestjs/typeorm`, `@nestjs/swagger`, `@nestjs/resilience` (retries/timeouts), `@nestjs/throttler`.
 - Official NestJS agent skills are vendored in `.agents/skills/` (and `.claude/skills/` for Claude Code); `CLAUDE.md` points to this file.
 - Lint with oxlint (`npm run lint`), format with Prettier (`npm run format`).
-- The scaffold includes NestJS Observe (`ObserveModule`); it sends no telemetry unless `OBSERVE_APP_KEY` is set, which this project does not do.
+- Vitest runs with `globals: true`, so specs use Jest-style `describe`/`it`/`expect` without imports.
+- NestJS Observe (shipped by the scaffold) was removed: no external telemetry service.
 
 ## Conventions
 
