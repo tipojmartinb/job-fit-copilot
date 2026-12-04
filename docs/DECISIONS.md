@@ -97,3 +97,11 @@ Architecture decision records for Job Fit Copilot. Each entry has an ID, date, s
 - **Context:** The portfolio needs a single link to share, and the plan and decision docs must be published alongside the code. Splitting into two repositories (ADR-001) left cross-cutting docs outside both.
 - **Decision:** Use one git repository containing `api/` (NestJS), `web/` (Next.js) and `docs/` (plan and decisions). This supersedes ADR-001.
 - **Consequences:** Simpler review, and docs and `docker-compose.yml` are shared across both apps. Trade-off: no independent versioning or deployment per app; acceptable for the MVP.
+
+## ADR-013 — CI-ready, reproducible builds
+
+- **Date:** 2026-12-04
+- **Status:** Accepted
+- **Context:** The project must be ready for a CI/CD flow. `npm install` may update `package-lock.json` and produce different dependency trees on different machines or days.
+- **Decision:** Install with `npm ci` everywhere (docs and pipelines) so installs match the committed lockfile exactly; `npm install` is only used to add or upgrade dependencies, committing the updated lockfile. Pin the Node.js major in `.nvmrc` (used by CI) and `engines` in `package.json`. Run GitHub Actions on every push and pull request: `npm ci` → lint → build → unit tests → e2e tests against a `pgvector/pgvector:pg17` service container, with a dummy `GEMINI_API_KEY` (no real secrets in CI).
+- **Consequences:** Same dependency tree locally, in CI and in a future deploy; regressions are caught before merging. Trade-off: e2e tests need a database service in CI (slower pipeline). Deploy (CD) stays out of scope for the MVP (ADR-008).

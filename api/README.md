@@ -43,8 +43,8 @@ The app validates these at startup (`src/config/env.schema.ts`) and refuses to s
 # 1. From the repository root: start Postgres + pgvector and wait until healthy
 docker compose up -d --wait
 
-# 2. From api/
-npm install
+# 2. From api/ — `npm ci` installs exactly what package-lock.json pins (reproducible, same as CI)
+npm ci
 npm run start:dev
 
 # 3. Check it
