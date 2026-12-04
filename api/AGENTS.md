@@ -8,7 +8,7 @@ Backend of Job Fit Copilot. It owns the database, the LLM integration (Gemini), 
 
 ## Current status
 
-**Day 1 — in progress.** NestJS 12 scaffold in place (sample `AppController`/`AppService`, one unit test). Postgres + pgvector runs via `docker compose up -d --wait` from the repository root. Application modules below are not implemented yet.
+**Day 1 — in progress.** Done: NestJS 12 scaffold; environment validation with Zod (`src/config/env.schema.ts`, fails fast, error lists key names only); TypeORM connection (`src/database/`, `synchronize: false`, `autoLoadEntities: true`, migrations pending); `GET /health` via Terminus with a database ping (`src/health/`). Pending: first Gemini call. Postgres + pgvector runs via `docker compose up -d --wait` from the repository root (required for `npm run test:e2e`). Other application modules below are not implemented yet.
 
 ## Planned module layout
 

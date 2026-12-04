@@ -1,0 +1,28 @@
+import { z } from 'zod';
+
+export const envSchema = z.object({
+  GEMINI_API_KEY: z.string().min(1),
+  DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
+  PORT: z.coerce.number().int().min(1).max(65535).default(3001),
+});
+
+export type Env = z.infer<typeof envSchema>;
+
+/**
+ * Validates the process environment. On failure it throws an error naming the
+ * invalid or missing keys only: values (API keys, DB credentials) are never
+ * included in the message.
+ */
+export function validateEnv(config: Record<string, unknown>): Env {
+  const result = envSchema.safeParse(config);
+  if (result.success) {
+    return result.data;
+  }
+
+  const keys = [
+    ...new Set(result.error.issues.map((issue) => String(issue.path[0]))),
+  ];
+  throw new Error(
+    `Invalid environment configuration. Missing or invalid keys: ${keys.join(', ')}`,
+  );
+}

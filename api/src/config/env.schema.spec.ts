@@ -1,0 +1,80 @@
+import { validateEnv } from './env.schema.js';
+
+describe('validateEnv', () => {
+  const valid = {
+    GEMINI_API_KEY: 'super-secret-gemini-key',
+    DATABASE_URL: 'postgres://jfc:jfc@localhost:5432/jfc',
+  };
+
+  it('parses valid input and defaults PORT to 3001', () => {
+    const env = validateEnv(valid);
+
+    expect(env.GEMINI_API_KEY).toBe(valid.GEMINI_API_KEY);
+    expect(env.DATABASE_URL).toBe(valid.DATABASE_URL);
+    expect(env.PORT).toBe(3001);
+  });
+
+  it('coerces PORT to an integer', () => {
+    expect(validateEnv({ ...valid, PORT: '4000' }).PORT).toBe(4000);
+  });
+
+  it('accepts the postgresql:// scheme', () => {
+    const url = 'postgresql://jfc:jfc@localhost:5432/jfc';
+    expect(validateEnv({ ...valid, DATABASE_URL: url }).DATABASE_URL).toBe(url);
+  });
+
+  it('fails when GEMINI_API_KEY is missing', () => {
+    expect(() =>
+      validateEnv({ DATABASE_URL: valid.DATABASE_URL }),
+    ).toThrowError(/GEMINI_API_KEY/);
+  });
+
+  it('fails when GEMINI_API_KEY is empty', () => {
+    expect(() => validateEnv({ ...valid, GEMINI_API_KEY: '' })).toThrowError(
+      /GEMINI_API_KEY/,
+    );
+  });
+
+  it('fails when DATABASE_URL is not a postgres URL', () => {
+    expect(() =>
+      validateEnv({ ...valid, DATABASE_URL: 'not-a-url' }),
+    ).toThrowError(/DATABASE_URL/);
+    expect(() =>
+      validateEnv({ ...valid, DATABASE_URL: 'mysql://u:p@localhost/db' }),
+    ).toThrowError(/DATABASE_URL/);
+  });
+
+  it('fails when PORT is not a valid port number', () => {
+    for (const port of ['abc', '1.5', '0', '70000']) {
+      expect(() => validateEnv({ ...valid, PORT: port })).toThrowError(/PORT/);
+    }
+  });
+
+  it('lists every invalid key name', () => {
+    expect(() =>
+      validateEnv({ DATABASE_URL: 'nope', PORT: 'abc' }),
+    ).toThrowError(
+      /GEMINI_API_KEY.*DATABASE_URL.*PORT|DATABASE_URL.*PORT.*GEMINI_API_KEY/s,
+    );
+  });
+
+  it('never includes provided values in the error message', () => {
+    const secret = 'super-secret-value-123';
+    const badUrl = 'mysql://user:hunter2-password@localhost/db';
+    let message = '';
+    try {
+      validateEnv({
+        GEMINI_API_KEY: secret,
+        DATABASE_URL: badUrl,
+        PORT: secret,
+      });
+    } catch (error) {
+      message = (error as Error).message;
+    }
+
+    expect(message).toContain('DATABASE_URL');
+    expect(message).not.toContain(secret);
+    expect(message).not.toContain('hunter2-password');
+    expect(message).not.toContain(badUrl);
+  });
+});
