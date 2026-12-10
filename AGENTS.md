@@ -15,9 +15,10 @@ This is a single git repository (monorepo).
 | `README.md` | Entry point for recruiters |
 | `AGENTS.md` | This file |
 | `docs/PLAN.md`, `docs/DECISIONS.md` | Plan and architecture decision records |
-| `api/` | Backend: NestJS API, database access, LLM integration (not scaffolded yet) |
+| `api/` | Backend: NestJS 12 API with config validation, `GET /health`, and an LLM module (Gemini) |
 | `web/` | Frontend: minimal Next.js UI (not scaffolded yet) |
-| `docker-compose.yml` | Planned for Day 1, at the repository root (not present yet) |
+| `docker-compose.yml` | Postgres 17 with pgvector for local development, at the repository root |
+| `.github/workflows/ci.yml` | CI: `npm ci`, lint, build, unit and e2e tests against a pgvector service |
 
 `api/` and `web/` each have their own `README.md` and `AGENTS.md`. Internal working notes are git-ignored and not part of the repository.
 
@@ -34,7 +35,7 @@ Next.js web → NestJS API → Postgres (pgvector). The API calls Gemini for gen
 
 ## Current status
 
-**Day 0 — planning.** Only the repository structure and documentation exist (no commits yet). There is no application code, no tests, and no running service yet. Daily progress is tracked in [`docs/PLAN.md`](docs/PLAN.md).
+**Day 1 — complete.** The API runs locally with Postgres + pgvector, validates its environment at startup, exposes `GET /health`, and has an LLM module (text generation and embeddings through the Gemini API) verified by a smoke script. Unit and e2e tests and the CI workflow exist. Requirement extraction, CV ingestion, matching and the web UI are not implemented yet (the `web/` directory has only its README and AGENTS.md). Daily progress is tracked in [`docs/PLAN.md`](docs/PLAN.md).
 
 ## How it is built
 

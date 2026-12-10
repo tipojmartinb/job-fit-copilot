@@ -8,11 +8,11 @@ Backend of Job Fit Copilot. It owns the database, the LLM integration (Gemini), 
 
 ## Current status
 
-**Day 1 — in progress.** Done: NestJS 12 scaffold; environment validation with Zod (`src/config/env.schema.ts`, fails fast, error lists key names only); TypeORM connection (`src/database/`, `synchronize: false`, `autoLoadEntities: true`, migrations pending); `GET /health` via Terminus with a database ping (`src/health/`). Pending: first Gemini call. Postgres + pgvector runs via `docker compose up -d --wait` from the repository root (required for `npm run test:e2e`). Other application modules below are not implemented yet.
+**Day 1 — complete.** Done: NestJS 12 scaffold; environment validation with Zod (`src/config/env.schema.ts`, fails fast, error lists key names only; includes `GEMINI_MODEL` and `GEMINI_EMBEDDING_MODEL`); TypeORM connection (`src/database/`, `synchronize: false`, `autoLoadEntities: true`, migrations pending); `GET /health` via Terminus with a database ping (`src/health/`); `LlmModule` (`src/llm/`: `GoogleGenAI` client under the `GEMINI_CLIENT` DI token, `LlmService` with `generateText`, `embed`, `listModels`, typed `LlmError` with `kind`; no retries yet); smoke test `npm run smoke:gemini` (`src/scripts/smoke-gemini.ts`, real call, needs only the API key, no database). Verified with the free-tier key: generation `gemini-3.5-flash`, embeddings `gemini-embedding-001` returning 3072 dimensions. Postgres + pgvector runs via `docker compose up -d --wait` from the repository root (required for `npm run test:e2e`). Other application modules below are not implemented yet.
 
 ## Planned module layout
 
-- `LlmModule` — Gemini client for generation and embeddings; schema-validated structured output with bounded retries and explicit failure.
+- `LlmModule` — Gemini client for generation and embeddings (implemented: plain text and embeddings, `LlmError` mapping); still planned: schema-validated structured output with bounded retries and explicit failure (Day 2).
 - `JobsModule` — `POST /jobs`, `GET /jobs/:id`; requirement extraction and storage.
 - `ProfileModule` — CV ingestion: PII redaction (phone, address, email), splitting into evidence items, embeddings stored in pgvector.
 - `MatchModule` — `GET /jobs/:id/match`: vector search per requirement, LLM judgment (covered / partial / missing) citing evidence, red flags (US-only, work authorization, incompatible hours).
@@ -30,6 +30,7 @@ NestJS, TypeScript (strict), TypeORM with raw SQL for vector operations, Postgre
 - Official NestJS agent skills are vendored in `.agents/skills/` (and `.claude/skills/` for Claude Code); `CLAUDE.md` points to this file.
 - Lint with oxlint (`npm run lint`), format with Prettier (`npm run format`).
 - Vitest runs with `globals: true`, so specs use Jest-style `describe`/`it`/`expect` without imports.
+- LLM errors: `LlmService` throws `LlmError` (`kind`, `status`); its message never includes the API key or the raw SDK text. Unit tests inject a fake client via the `GEMINI_CLIENT` token and never touch the network. Model availability changes: a model can be listed yet return 404/503, so check with `npm run smoke:gemini` (ADR-014).
 - NestJS Observe (shipped by the scaffold) was removed: no external telemetry service.
 
 ## Conventions

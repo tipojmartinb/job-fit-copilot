@@ -14,6 +14,33 @@ describe('validateEnv', () => {
     expect(env.PORT).toBe(3001);
   });
 
+  it('defaults the Gemini model names', () => {
+    const env = validateEnv(valid);
+
+    expect(env.GEMINI_MODEL).toBe('gemini-3.5-flash');
+    expect(env.GEMINI_EMBEDDING_MODEL).toBe('gemini-embedding-001');
+  });
+
+  it('accepts Gemini model names from the environment', () => {
+    const env = validateEnv({
+      ...valid,
+      GEMINI_MODEL: 'custom-model',
+      GEMINI_EMBEDDING_MODEL: 'custom-embedding-model',
+    });
+
+    expect(env.GEMINI_MODEL).toBe('custom-model');
+    expect(env.GEMINI_EMBEDDING_MODEL).toBe('custom-embedding-model');
+  });
+
+  it('fails when a Gemini model name is empty, naming the key only', () => {
+    expect(() => validateEnv({ ...valid, GEMINI_MODEL: '' })).toThrowError(
+      /GEMINI_MODEL/,
+    );
+    expect(() =>
+      validateEnv({ ...valid, GEMINI_EMBEDDING_MODEL: '' }),
+    ).toThrowError(/GEMINI_EMBEDDING_MODEL/);
+  });
+
   it('coerces PORT to an integer', () => {
     expect(validateEnv({ ...valid, PORT: '4000' }).PORT).toBe(4000);
   });

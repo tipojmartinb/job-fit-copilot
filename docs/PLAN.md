@@ -4,7 +4,7 @@ Scope: a working MVP in one week, at roughly 1.5–2 hours per day. Anything not
 
 ## Daily checklist
 
-- [ ] **Day 1** — Docker Compose (Postgres + pgvector, `docker-compose.yml` at the repository root), NestJS scaffold in `api/`, health endpoint, first Gemini call.
+- [x] **Day 1** — Docker Compose (Postgres + pgvector, `docker-compose.yml` at the repository root), NestJS scaffold in `api/`, health endpoint, first Gemini call.
 - [ ] **Day 2** — Job requirement extraction with schema validation, retries, error handling.
 - [ ] **Day 3** — CV ingestion (PII redaction), evidence embeddings in pgvector.
 - [ ] **Day 4** — Matching (vector search + LLM judgment with citations) and flags.
@@ -42,10 +42,14 @@ Draft; to be finalized in Days 2–4.
 
 - `jobs` — id, source text, title/company (optional), created at.
 - `requirements` — id, job id, category (stack, years, location, work authorization, modality, hours), value, raw excerpt from the posting.
-- `evidence` — id, CV section, text (PII redacted), `embedding vector(N)`.
+- `evidence` — id, CV section, text (PII redacted), `embedding vector(3072)`.
 - `matches` — id, requirement id, verdict (covered / partial / missing), cited evidence ids, rationale, created at.
 
-The vector dimension `N` is set by the chosen Gemini embedding model. **To verify in Day 1** (model name, output dimension, whether the dimension is configurable) before writing the first migration.
+The vector dimension is set by the Gemini embedding model. Verified on Day 1 with the free-tier key (`npm run smoke:gemini`): `gemini-embedding-001` returns **3072**-dimensional vectors by default, so the column is `vector(3072)`. Notes for the first migration (Day 3):
+
+- pgvector's `vector` type can only be indexed (HNSW/IVFFlat) up to 2000 dimensions. With a single CV (tens to hundreds of evidence items) an exact scan without an index is fast enough, so the MVP does not need one.
+- The SDK accepts `outputDimensionality` for embeddings (not exercised yet). If an index is ever needed, use a smaller output dimension or a `halfvec` column; changing the dimension requires re-embedding all evidence.
+- Model names come from `GEMINI_MODEL` / `GEMINI_EMBEDDING_MODEL` (ADR-014). Changing the embedding model means re-embedding.
 
 ## Eval approach
 

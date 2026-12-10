@@ -24,13 +24,14 @@ job-fit-copilot/
 ├── docs/
 │   ├── PLAN.md                one-week MVP plan, architecture, draft API and data model
 │   └── DECISIONS.md           architecture decision records (ADRs)
-├── api/                       backend (NestJS) — not scaffolded yet
+├── api/                       backend (NestJS 12, TypeORM, Gemini)
 ├── web/                       frontend (Next.js) — not scaffolded yet
-└── docker-compose.yml         planned (Day 1), at the repository root
+├── docker-compose.yml         local Postgres 17 + pgvector
+└── .github/workflows/ci.yml   CI pipeline
 ```
 
 See [`docs/PLAN.md`](docs/PLAN.md) for the plan and [`docs/DECISIONS.md`](docs/DECISIONS.md) for the decisions and trade-offs.
 
 ## Status
 
-**Day 0 — planning.** The repository structure and documentation exist; `api/` and `web/` contain only their own README and AGENTS.md. There is no application code yet.
+**Day 1 — complete.** The API runs locally with Postgres + pgvector, validates its configuration, exposes `GET /health`, and can call Gemini for text generation and embeddings (verified with a smoke script). Next: schema-validated requirement extraction, CV ingestion with embeddings, matching, and the Next.js UI.
