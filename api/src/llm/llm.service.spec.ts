@@ -3,7 +3,7 @@ import type { Env } from '../config/env.schema.js';
 import { LlmError } from './llm.error.js';
 import { LlmService, type GeminiClient } from './llm.service.js';
 
-const API_KEY = 'AIza-super-secret-key-123';
+const API_KEY = 'fake-sentinel-value-not-a-real-key';
 
 function setup() {
   const models = {
