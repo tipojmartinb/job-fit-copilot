@@ -6,6 +6,14 @@ export const envSchema = z.object({
   GEMINI_EMBEDDING_MODEL: z.string().min(1).default('gemini-embedding-001'),
   DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
   PORT: z.coerce.number().int().min(1).max(65535).default(3001),
+  NODE_ENV: z
+    .enum(['development', 'test', 'production'])
+    .default('development'),
+  // Not z.coerce.boolean(): it would turn the string "false" into true.
+  LLM_PLAYGROUND_ENABLED: z
+    .enum(['true', 'false'])
+    .transform((value) => value === 'true')
+    .default(false),
 });
 
 export type Env = z.infer<typeof envSchema>;

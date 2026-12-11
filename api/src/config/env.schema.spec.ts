@@ -77,6 +77,59 @@ describe('validateEnv', () => {
     }
   });
 
+  it('defaults NODE_ENV to development', () => {
+    expect(validateEnv(valid).NODE_ENV).toBe('development');
+  });
+
+  it('accepts development, test and production as NODE_ENV', () => {
+    for (const nodeEnv of ['development', 'test', 'production']) {
+      expect(validateEnv({ ...valid, NODE_ENV: nodeEnv }).NODE_ENV).toBe(
+        nodeEnv,
+      );
+    }
+  });
+
+  it('fails when NODE_ENV is not a known value, naming the key only', () => {
+    let message = '';
+    try {
+      validateEnv({ ...valid, NODE_ENV: 'staging-secret-name' });
+    } catch (error) {
+      message = (error as Error).message;
+    }
+
+    expect(message).toMatch(/NODE_ENV/);
+    expect(message).not.toContain('staging-secret-name');
+  });
+
+  it('defaults LLM_PLAYGROUND_ENABLED to false', () => {
+    expect(validateEnv(valid).LLM_PLAYGROUND_ENABLED).toBe(false);
+  });
+
+  it('parses LLM_PLAYGROUND_ENABLED as a boolean ("false" is false)', () => {
+    expect(
+      validateEnv({ ...valid, LLM_PLAYGROUND_ENABLED: 'true' })
+        .LLM_PLAYGROUND_ENABLED,
+    ).toBe(true);
+    expect(
+      validateEnv({ ...valid, LLM_PLAYGROUND_ENABLED: 'false' })
+        .LLM_PLAYGROUND_ENABLED,
+    ).toBe(false);
+  });
+
+  it('fails when LLM_PLAYGROUND_ENABLED is not true or false, naming the key only', () => {
+    for (const value of ['yes', '1', '']) {
+      let message = '';
+      try {
+        validateEnv({ ...valid, LLM_PLAYGROUND_ENABLED: value });
+      } catch (error) {
+        message = (error as Error).message;
+      }
+
+      expect(message).toMatch(/LLM_PLAYGROUND_ENABLED/);
+      if (value !== '') expect(message).not.toContain(`: ${value}`);
+    }
+  });
+
   it('lists every invalid key name', () => {
     expect(() =>
       validateEnv({ DATABASE_URL: 'nope', PORT: 'abc' }),

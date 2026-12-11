@@ -8,7 +8,17 @@ Backend of Job Fit Copilot. It owns the database, the LLM integration (Gemini), 
 
 ## Current status
 
-**Day 1 — complete.** Done: NestJS 12 scaffold; environment validation with Zod (`src/config/env.schema.ts`, fails fast, error lists key names only; includes `GEMINI_MODEL` and `GEMINI_EMBEDDING_MODEL`); TypeORM connection (`src/database/`, `synchronize: false`, `autoLoadEntities: true`, migrations pending); `GET /health` via Terminus with a database ping (`src/health/`); `LlmModule` (`src/llm/`: `GoogleGenAI` client under the `GEMINI_CLIENT` DI token, `LlmService` with `generateText`, `embed`, `listModels`, typed `LlmError` with `kind`; no retries yet); smoke test `npm run smoke:gemini` (`src/scripts/smoke-gemini.ts`, real call, needs only the API key, no database). Verified with the free-tier key: generation `gemini-3.5-flash`, embeddings `gemini-embedding-001` returning 3072 dimensions. Postgres + pgvector runs via `docker compose up -d --wait` from the repository root (required for `npm run test:e2e`). Other application modules below are not implemented yet.
+**Day 1 — complete.** Done: NestJS 12 scaffold; environment validation with Zod (`src/config/env.schema.ts`, fails fast, error lists key names only; includes `GEMINI_MODEL` and `GEMINI_EMBEDDING_MODEL`); TypeORM connection (`src/database/`, `synchronize: false`, `autoLoadEntities: true`, migrations pending); `GET /health` via Terminus with a database ping (`src/health/`); `LlmModule` (`src/llm/`: `GoogleGenAI` client under the `GEMINI_CLIENT` DI token, `LlmService` with `generateText`, `embed`, `listModels`, typed `LlmError` with `kind`; no retries yet); smoke test `npm run smoke:gemini` (`src/scripts/smoke-gemini.ts`, real call, needs only the API key, no database). Verified with the free-tier key: generation `gemini-3.5-flash`, embeddings `gemini-embedding-001` returning 3072 dimensions. Postgres + pgvector runs via `docker compose up -d --wait` from the repository root (required for `npm run test:e2e`). Other application modules below are not implemented yet. After Day 1 a dev-only LLM playground was added (see Endpoints).
+
+## Endpoints (implemented)
+
+- `GET /health` — Terminus with a database ping.
+- `POST /llm/generate` `{ prompt }` (trimmed, 1–4000 chars) → `200 { model, text, elapsedMs }`.
+- `POST /llm/embed` `{ texts }` (1–8 items, 1–2000 chars each) → `200 { model, count, dimension, preview }`; `preview` is the first 5 numbers of the first vector only, never full vectors.
+- `GET /llm/models` → `200 { count, models: [{ name, supportedActions }] }`, only models supporting `generateContent` or `embedContent`.
+- The `/llm/*` routes are the **LLM playground** (`src/llm/llm.controller.ts`, ADR-015), unauthenticated and meant for Postman/curl. `PlaygroundGuard` (`src/llm/playground.guard.ts`) answers 404 as if the route did not exist when `NODE_ENV=production` unless `LLM_PLAYGROUND_ENABLED=true`. Bodies are validated with Zod through `StandardSchemaValidationPipe` (`@Body({ schema })`), failures return 400 listing the fields. `LlmErrorFilter` (`src/llm/llm-error.filter.ts`) maps `LlmError` to `{ statusCode, error: 'llm_error', kind, message }`: rate_limited 429; unavailable, invalid_request, empty_response 502; unknown 500.
+- Postman collection: `postman/job-fit-copilot.postman_collection.json` (variable `baseUrl`, no keys). Controller tests use Supertest with a fake `LlmService` (`src/llm/llm.controller.spec.ts`), no database or network.
+- Env additions: `NODE_ENV` (`development|test|production`, default `development`) and `LLM_PLAYGROUND_ENABLED` (`true|false`, default `false`).
 
 ## Planned module layout
 

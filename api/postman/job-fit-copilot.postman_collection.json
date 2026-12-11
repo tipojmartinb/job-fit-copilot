@@ -1,0 +1,115 @@
+{
+  "info": {
+    "name": "Job Fit Copilot",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Requests to try the Job Fit Copilot API locally. No keys or auth are needed here: the Gemini key lives only in the API's own environment. The free Gemini tier may use what you send to improve Google's models, so never send personal data."
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:3001",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "GET health",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/health",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "health"
+          ]
+        },
+        "description": "Health check with a database ping. Expect 200 and status \"ok\"."
+      }
+    },
+    {
+      "name": "GET models",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/llm/models",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "llm",
+            "models"
+          ]
+        },
+        "description": "Lists the Gemini models visible to the configured key that support generateContent or embedContent. Expect 200 { count, models: [{ name, supportedActions }] }. A model listed here can still fail (ADR-014)."
+      }
+    },
+    {
+      "name": "POST generate",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/llm/generate",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "llm",
+            "generate"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"prompt\": \"Reply with exactly one word: pong\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "description": "Sends a prompt to the configured text model (prompt: 1-4000 characters). Expect 200 { model, text, elapsedMs }. Errors: 400 invalid body, 429 rate limited, 502 provider problem or bad model config, 500 unknown. Do not send personal data (free tier)."
+      }
+    },
+    {
+      "name": "POST embed",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/llm/embed",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "llm",
+            "embed"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"texts\": [\n    \"NestJS developer with 5 years of experience\",\n    \"Looking for a senior backend engineer who knows Postgres\"\n  ]\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "description": "Embeds 1-8 texts (each 1-2000 characters). Expect 200 { model, count, dimension, preview } where preview is only the first 5 numbers of the first vector. Do not send personal data (free tier)."
+      }
+    }
+  ]
+}
