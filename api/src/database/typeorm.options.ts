@@ -1,0 +1,26 @@
+import type { DataSourceOptions } from 'typeorm';
+import { Job } from '../jobs/job.entity.js';
+import { migrations } from './migrations/index.js';
+
+/**
+ * TypeORM options shared by the app and the migration CLI (data-source.ts).
+ * `synchronize` stays off: the schema only changes through migrations, which
+ * run on start only when `runMigrationsOnStart` is true (ADR-018).
+ */
+export function buildTypeOrmOptions(
+  url: string,
+  runMigrationsOnStart: boolean,
+) {
+  return {
+    type: 'postgres',
+    url,
+    synchronize: false,
+    // `uuid` ids default to the built-in gen_random_uuid() (Postgres 13+); no
+    // extension is installed on connect.
+    uuidExtension: 'pgcrypto',
+    installExtensions: false,
+    entities: [Job],
+    migrations,
+    migrationsRun: runMigrationsOnStart,
+  } satisfies DataSourceOptions;
+}

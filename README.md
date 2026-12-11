@@ -34,4 +34,4 @@ See [`docs/PLAN.md`](docs/PLAN.md) for the plan and [`docs/DECISIONS.md`](docs/D
 
 ## Status
 
-**Day 1 — complete.** The API runs locally with Postgres + pgvector, validates its configuration, exposes `GET /health`, and can call Gemini for text generation and embeddings (verified with a smoke script). Next: schema-validated requirement extraction, CV ingestion with embeddings, matching, and the Next.js UI.
+**Day 2 — complete.** The API runs locally with Postgres + pgvector, validates its configuration, exposes `GET /health`, and can call Gemini for text generation and embeddings. `POST /jobs` extracts the requirements of a job posting as schema-validated JSON (Zod + Gemini structured output, bounded retries, one repair attempt, a grounding check on verbatim quotes) and stores it; `GET /jobs/:id` returns it. The schema is managed by TypeORM migrations. Verified on 5 synthetic postings with the real Gemini free tier. Next: CV ingestion with embeddings, matching, and the Next.js UI.

@@ -64,5 +64,8 @@ jobs:
       - name: Enable pgvector
         run: psql "$DATABASE_URL" -c 'CREATE EXTENSION IF NOT EXISTS vector;'
 
+      - name: Run database migrations
+        run: npm run migration:run
+
       - name: E2E tests
         run: npm run test:e2e

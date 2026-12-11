@@ -1,6 +1,7 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { GoogleGenAI } from '@google/genai';
+import { z } from 'zod';
 import type { Env } from '../config/env.schema.js';
 import { GEMINI_CLIENT } from './llm.constants.js';
 import { LlmError, type LlmErrorKind } from './llm.error.js';
@@ -35,38 +36,217 @@ function statusOf(error: unknown): number | undefined {
 
 /**
  * Maps any SDK failure to an LlmError. The message uses only the operation,
- * kind and HTTP status: the raw SDK text (which may echo request details) is
- * dropped, so the API key cannot reach logs or API responses.
+ * model name, kind and HTTP status: the raw SDK text (which may echo request
+ * details) is dropped, so the API key cannot reach logs or API responses.
  */
-function toLlmError(operation: string, error: unknown): LlmError {
+function toLlmError(
+  operation: string,
+  model: string | undefined,
+  error: unknown,
+): LlmError {
   if (error instanceof LlmError) return error;
   const status = statusOf(error);
   const kind = kindForStatus(status);
+  const modelPart = model === undefined ? '' : ` (model ${model})`;
   const suffix = status === undefined ? '' : ` (HTTP ${status})`;
   return new LlmError(
     kind,
-    `Gemini ${operation} failed: ${kind}${suffix}`,
+    `Gemini ${operation}${modelPart} failed: ${kind}${suffix}`,
     status,
   );
 }
 
+/** Options for {@link LlmService.generateJson}; every field is optional. */
+export interface GenerateJsonOptions {
+  /** Total tries per model call for rate_limited / unavailable. Default 3. */
+  maxAttempts?: number;
+  /** Delay before the first retry in ms. Default 500. */
+  baseDelayMs?: number;
+  /** Multiplier applied to the delay on each further retry. Default 2. */
+  factor?: number;
+  /** Upper bound of a single delay in ms. Default 8000. */
+  maxDelayMs?: number;
+  /** Waits `ms`; injectable so tests do not really sleep. */
+  sleep?: (ms: number) => Promise<void>;
+  /** Random source in [0, 1) for the jitter; injectable for tests. */
+  random?: () => number;
+}
+
+const RETRYABLE_KINDS: readonly LlmErrorKind[] = [
+  'rate_limited',
+  'unavailable',
+];
+
+const DEFAULT_SLEEP = (ms: number) =>
+  new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/**
+ * JSON Schema keywords removed from the schema sent to Gemini. Some are not
+ * accepted (`$schema`, `minLength`, `maxLength`, `pattern`, `const`, ...);
+ * numeric bounds and array length limits are accepted but make the schema too
+ * complex to serve (HTTP 400 "too many states", seen with `minYears` bounds
+ * inside an array of up to 80 items). Gemini does not enforce them reliably
+ * anyway: Zod still validates every constraint on the answer (ADR-016).
+ */
+const UNSUPPORTED_SCHEMA_KEYWORDS = new Set([
+  '$schema',
+  'minLength',
+  'maxLength',
+  'pattern',
+  'exclusiveMinimum',
+  'exclusiveMaximum',
+  'multipleOf',
+  'uniqueItems',
+  'minimum',
+  'maximum',
+  'minItems',
+  'maxItems',
+  'const',
+  'default',
+]);
+
+function stripUnsupported(node: unknown): unknown {
+  if (Array.isArray(node)) return node.map(stripUnsupported);
+  if (typeof node !== 'object' || node === null) return node;
+  const result: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(node)) {
+    if (!UNSUPPORTED_SCHEMA_KEYWORDS.has(key)) {
+      result[key] = stripUnsupported(value);
+    }
+  }
+  return result;
+}
+
+/** Zod schema -> JSON Schema restricted to what Gemini accepts. */
+export function toGeminiJsonSchema(schema: z.ZodType): unknown {
+  return stripUnsupported(z.toJSONSchema(schema));
+}
+
+/** Compact, value-free description of Zod issues ("path: message"). */
+function describeIssues(issues: readonly z.core.$ZodIssue[]): string[] {
+  return issues.map(
+    (issue) =>
+      `${issue.path.map(String).join('.') || '(root)'}: ${issue.message}`,
+  );
+}
+
+const MAX_PREVIOUS_OUTPUT_CHARS = 4000;
+
+function repairPrompt(
+  prompt: string,
+  previousOutput: string,
+  problems: string[],
+): string {
+  return [
+    prompt,
+    '',
+    'Your previous answer was rejected. Problems found:',
+    ...problems.map((problem) => `- ${problem}`),
+    '',
+    'Previous answer (for reference):',
+    previousOutput.slice(0, MAX_PREVIOUS_OUTPUT_CHARS),
+    '',
+    'Answer again with a single JSON value that fixes every problem and matches the required schema exactly. Do not add any text outside the JSON.',
+  ].join('\n');
+}
+
+type JsonParse<T> =
+  { ok: true; value: T } | { ok: false; problems: string[]; reason: string };
+
+function parseJson<T>(text: string, schema: z.ZodType<T>): JsonParse<T> {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    return {
+      ok: false,
+      reason: 'not valid JSON',
+      problems: ['The answer is not valid JSON.'],
+    };
+  }
+  const result = schema.safeParse(raw);
+  if (result.success) return { ok: true, value: result.data };
+  const problems = describeIssues(result.error.issues);
+  const paths = [
+    ...new Set(
+      result.error.issues.map((i) => i.path.map(String).join('.') || '(root)'),
+    ),
+  ];
+  return {
+    ok: false,
+    reason: `schema mismatch at ${paths.join(', ')}`,
+    problems,
+  };
+}
+
 @Injectable()
 export class LlmService {
+  private readonly logger = new Logger(LlmService.name);
+
   constructor(
     @Inject(GEMINI_CLIENT) private readonly client: GeminiClient,
     @Inject(ConfigService) private readonly config: ConfigService<Env, true>,
   ) {}
 
   async generateText(prompt: string): Promise<string> {
+    return this.generate(prompt);
+  }
+
+  /**
+   * Asks Gemini for JSON matching `schema` and returns it parsed and
+   * validated. Transient failures (rate_limited, unavailable) are retried with
+   * exponential backoff and jitter; invalid JSON or a schema mismatch gets one
+   * repair attempt, then throws LlmError('invalid_output') (ADR-016).
+   */
+  async generateJson<T>(
+    prompt: string,
+    schema: z.ZodType<T>,
+    options: GenerateJsonOptions = {},
+  ): Promise<T> {
+    const config = {
+      responseMimeType: 'application/json',
+      responseJsonSchema: toGeminiJsonSchema(schema),
+    };
+    const first = await this.generateWithRetry(prompt, config, options);
+    const firstParse = parseJson(first, schema);
+    if (firstParse.ok) return firstParse.value;
+
+    this.logger.warn(
+      `Model output invalid (${firstParse.reason}); making one repair attempt`,
+    );
+    const second = await this.generateWithRetry(
+      repairPrompt(prompt, first, firstParse.problems),
+      config,
+      options,
+    );
+    const secondParse = parseJson(second, schema);
+    if (secondParse.ok) return secondParse.value;
+
+    throw new LlmError(
+      'invalid_output',
+      `Gemini generateContent (model ${this.generationModel()}) returned invalid output after a repair attempt: ${secondParse.reason}`,
+    );
+  }
+
+  private generationModel(): string {
+    return this.config.get('GEMINI_MODEL', { infer: true });
+  }
+
+  private async generate(
+    prompt: string,
+    config?: Record<string, unknown>,
+  ): Promise<string> {
+    const model = this.generationModel();
     let text: string | undefined;
     try {
       const response = await this.client.models.generateContent({
-        model: this.config.get('GEMINI_MODEL', { infer: true }),
+        model,
         contents: prompt,
+        ...(config === undefined ? {} : { config }),
       });
       text = response.text;
     } catch (error) {
-      throw toLlmError('generateContent', error);
+      throw toLlmError('generateContent', model, error);
     }
     if (text === undefined || text.trim() === '') {
       throw new LlmError('empty_response', 'Gemini returned an empty response');
@@ -74,17 +254,55 @@ export class LlmService {
     return text;
   }
 
+  private async generateWithRetry(
+    prompt: string,
+    config: Record<string, unknown>,
+    options: GenerateJsonOptions,
+  ): Promise<string> {
+    const maxAttempts = options.maxAttempts ?? 3;
+    const baseDelayMs = options.baseDelayMs ?? 500;
+    const factor = options.factor ?? 2;
+    const maxDelayMs = options.maxDelayMs ?? 8000;
+    const sleep = options.sleep ?? DEFAULT_SLEEP;
+    const random = options.random ?? Math.random;
+
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return await this.generate(prompt, config);
+      } catch (error) {
+        if (
+          !(error instanceof LlmError) ||
+          !RETRYABLE_KINDS.includes(error.kind) ||
+          attempt >= maxAttempts
+        ) {
+          throw error;
+        }
+        const ceiling = Math.min(
+          maxDelayMs,
+          baseDelayMs * factor ** (attempt - 1),
+        );
+        // Equal jitter: between half and the full ceiling.
+        const delay = Math.round(ceiling / 2 + (random() * ceiling) / 2);
+        this.logger.warn(
+          `Retrying Gemini call after ${error.kind}: attempt ${attempt}/${maxAttempts} failed, waiting ${delay} ms`,
+        );
+        await sleep(delay);
+      }
+    }
+  }
+
   async embed(texts: string[]): Promise<number[][]> {
     if (texts.length === 0) return [];
+    const model = this.config.get('GEMINI_EMBEDDING_MODEL', { infer: true });
     let embeddings;
     try {
       const response = await this.client.models.embedContent({
-        model: this.config.get('GEMINI_EMBEDDING_MODEL', { infer: true }),
+        model,
         contents: texts,
       });
       embeddings = response.embeddings;
     } catch (error) {
-      throw toLlmError('embedContent', error);
+      throw toLlmError('embedContent', model, error);
     }
     const vectors = (embeddings ?? []).map((e) => e.values ?? []);
     if (
@@ -113,7 +331,7 @@ export class LlmService {
         }
       }
     } catch (error) {
-      throw toLlmError('listModels', error);
+      throw toLlmError('listModels', undefined, error);
     }
     return result;
   }

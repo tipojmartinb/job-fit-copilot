@@ -15,16 +15,16 @@ This is a single git repository (monorepo).
 | `README.md` | Entry point for recruiters |
 | `AGENTS.md` | This file |
 | `docs/PLAN.md`, `docs/DECISIONS.md` | Plan and architecture decision records |
-| `api/` | Backend: NestJS 12 API with config validation, `GET /health`, and an LLM module (Gemini) |
+| `api/` | Backend: NestJS 12 API with config validation, `GET /health`, an LLM module (Gemini, schema-validated output) and job requirement extraction (`POST /jobs`, `GET /jobs/:id`) with TypeORM migrations |
 | `web/` | Frontend: minimal Next.js UI (not scaffolded yet) |
 | `docker-compose.yml` | Postgres 17 with pgvector for local development, at the repository root |
-| `.github/workflows/ci.yml` | CI: `npm ci`, lint, build, unit and e2e tests against a pgvector service |
+| `.github/workflows/ci.yml` | CI: `npm ci`, lint, build, unit tests, migrations and e2e tests against a pgvector service |
 
 `api/` and `web/` each have their own `README.md` and `AGENTS.md`. Internal working notes are git-ignored and not part of the repository.
 
 ## Architecture summary
 
-Next.js web → NestJS API → Postgres (pgvector). The API calls Gemini for generation and embeddings. Planned API modules: `LlmModule`, `JobsModule`, `ProfileModule`, `MatchModule`. Diagram and draft API/data model are in [`docs/PLAN.md`](docs/PLAN.md).
+Next.js web → NestJS API → Postgres (pgvector). The API calls Gemini for generation and embeddings. API modules: `LlmModule` and `JobsModule` (implemented), `ProfileModule`, `MatchModule` (planned). Diagram and draft API/data model are in [`docs/PLAN.md`](docs/PLAN.md).
 
 ## Tech stack
 
@@ -35,7 +35,7 @@ Next.js web → NestJS API → Postgres (pgvector). The API calls Gemini for gen
 
 ## Current status
 
-**Day 1 — complete.** The API runs locally with Postgres + pgvector, validates its environment at startup, exposes `GET /health`, and has an LLM module (text generation and embeddings through the Gemini API) verified by a smoke script. Unit and e2e tests and the CI workflow exist. Requirement extraction, CV ingestion, matching and the web UI are not implemented yet (the `web/` directory has only its README and AGENTS.md). Daily progress is tracked in [`docs/PLAN.md`](docs/PLAN.md).
+**Day 2 — complete.** The API runs locally with Postgres + pgvector, validates its environment at startup, exposes `GET /health`, and has an LLM module (text generation, embeddings and schema-validated JSON output with bounded retries and one repair attempt). `POST /jobs` extracts job requirements (Zod schema, untrusted-posting prompt, quote grounding check) and stores them in the `jobs` table; `GET /jobs/:id` returns them. The schema is managed by TypeORM migrations (`npm run migration:run`). Five synthetic fixtures with expected key facts live in `api/test/fixtures/jobs/`, and `npm run extract:fixtures` runs the real extraction on them (all 5 matched on the free tier). Unit and e2e tests and the CI workflow exist. CV ingestion, matching and the web UI are not implemented yet (the `web/` directory has only its README and AGENTS.md). Daily progress is tracked in [`docs/PLAN.md`](docs/PLAN.md).
 
 ## How it is built
 
@@ -43,13 +43,13 @@ The author directs AI coding agents inside a controlled harness: written specs, 
 
 ## Key decisions
 
-See [`docs/DECISIONS.md`](docs/DECISIONS.md) (ADR-001 to ADR-012): single repository (monorepo; ADR-012 supersedes the original two-repo ADR-001), NestJS, Next.js, Postgres + pgvector, TypeORM with raw SQL, Gemini free tier with PII redaction, schema-validated LLM output, local Docker Compose only, evals on real postings, secrets only in `.env`, `docker-compose.yml` at the repository root.
+See [`docs/DECISIONS.md`](docs/DECISIONS.md) (ADR-001 to ADR-018): single repository (monorepo; ADR-012 supersedes the original two-repo ADR-001), NestJS, Next.js, Postgres + pgvector, TypeORM with raw SQL, Gemini free tier with PII redaction, schema-validated LLM output, local Docker Compose only, evals on real postings, secrets only in `.env`, `docker-compose.yml` at the repository root, schema-validated output with bounded retries (ADR-016), quote grounding and untrusted postings (ADR-017), TypeORM migrations (ADR-018).
 
 ## What to look at to evaluate the project
 
 - [`docs/DECISIONS.md`](docs/DECISIONS.md) — rationale and trade-offs.
 - [`docs/PLAN.md`](docs/PLAN.md) — scope, architecture, eval approach.
-- In `api/` (once implemented): the `LlmModule` structured-output handling, PII redaction, pgvector queries, the match logic, and the eval suite built from real postings.
+- In `api/`: the `LlmModule` structured-output handling (`generateJson`), the job extraction and grounding check (`src/jobs/`), the migrations; once implemented: PII redaction, pgvector queries, the match logic, and the eval suite built from real postings.
 - Commit history, which should show small, reviewable steps.
 
 ## Conventions

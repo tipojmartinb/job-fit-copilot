@@ -14,6 +14,11 @@ export const envSchema = z.object({
     .enum(['true', 'false'])
     .transform((value) => value === 'true')
     .default(false),
+  // Runs pending TypeORM migrations when the API starts (ADR-018). Off by default.
+  RUN_MIGRATIONS_ON_START: z
+    .enum(['true', 'false'])
+    .transform((value) => value === 'true')
+    .default(false),
 });
 
 export type Env = z.infer<typeof envSchema>;

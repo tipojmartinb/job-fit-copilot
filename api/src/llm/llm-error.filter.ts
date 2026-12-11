@@ -10,12 +10,15 @@ import { LlmError, type LlmErrorKind } from './llm.error.js';
  * HTTP status per LlmError kind. invalid_request is a 502, not a 4xx: the
  * client's body already passed validation, so it signals a bad server-side
  * model configuration (for example a model name that returns 404).
+ * invalid_output is a 502 too: the upstream model answered with data that
+ * is not valid JSON or does not match the schema, even after a repair.
  */
 export const LLM_ERROR_HTTP_STATUS: Record<LlmErrorKind, number> = {
   rate_limited: 429,
   unavailable: 502,
   invalid_request: 502,
   empty_response: 502,
+  invalid_output: 502,
   unknown: 500,
 };
 

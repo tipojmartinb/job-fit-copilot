@@ -1,0 +1,26 @@
+Senior Backend Engineer (Node.js / NestJS) — Company C
+
+Company C runs a B2B scheduling platform used by clinics. Our backend team is growing and we are hiring a senior engineer to own several services end to end.
+
+Responsibilities
+- Build and maintain backend services in Node.js, NestJS and TypeScript.
+- Design REST APIs and manage their versioning so that existing customers are never broken.
+- Deploy and operate services on Google Cloud Platform with Kubernetes.
+- Work with product managers to turn vague requests into clear technical plans.
+
+Requirements
+- 6+ years of backend development experience.
+- Deep knowledge of Node.js, NestJS and TypeScript.
+- Hands-on experience with GCP and Kubernetes.
+- Solid understanding of REST API design and versioning practices.
+- Good written communication in English.
+
+Nice to have
+- Python for scripting and data tasks.
+
+Working arrangement
+- The role is fully remote. We hire engineers in Latin America and Canada.
+- You must overlap with EST business hours, roughly 9am to 5pm Eastern time, because most of the team and our customers are on the US East Coast.
+- You will be engaged as an independent contractor and invoice us monthly. We are happy to work with contractor setups from any country where we can pay legally.
+
+Our process is two short interviews and a paid design exercise.

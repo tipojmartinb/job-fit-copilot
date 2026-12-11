@@ -1,0 +1,27 @@
+Backend Engineer, Node.js — Company D (Fintech)
+
+Company D builds payment tools for credit unions. We are looking for a backend engineer to join our payments team.
+
+About the role
+You will build and maintain the services that move money between accounts. Reliability and correctness matter more than speed here, and you will write a lot of tests.
+
+What you will do
+- Develop and maintain backend services in Node.js.
+- Work on the APIs our partners use to initiate and track transfers.
+- Investigate production incidents and write clear post-incident notes.
+- Collaborate with security and compliance reviewers.
+
+What you bring
+- 3+ years of professional experience with Node.js.
+- Experience with relational databases and writing SQL.
+- Familiarity with REST APIs and automated testing.
+- Interest in financial products and a careful, detail-oriented approach.
+
+Location and eligibility
+This is a remote position, but you must live in the US. We are only able to consider candidates who are located in the United States. You must be eligible to work in the US without employer sponsorship; we do not offer visa sponsorship now or in the future.
+
+Compensation and benefits
+- Salary range: $120,000 to $150,000 USD per year, depending on experience.
+- 401(k) with company match.
+- Medical, dental and vision coverage.
+- Generous parental leave.

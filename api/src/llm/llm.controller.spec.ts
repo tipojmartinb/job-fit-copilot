@@ -234,6 +234,7 @@ describe('LLM playground controller', () => {
       ['unavailable', 502],
       ['invalid_request', 502],
       ['empty_response', 502],
+      ['invalid_output', 502],
       ['unknown', 500],
     ];
 

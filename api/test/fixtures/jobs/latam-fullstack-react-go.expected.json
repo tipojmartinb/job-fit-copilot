@@ -1,0 +1,16 @@
+{
+  "description": "LATAM-eligible remote role: no US-only flag.",
+  "fields": {
+    "workModel": "remote",
+    "location.usOnly": false,
+    "workAuthorization.required": [null, false],
+    "minYearsExperience": 6,
+    "englishLevel": "$notNull"
+  },
+  "requirements": [
+    { "name": ["React"], "importance": "required" },
+    { "name": ["Go", "Golang"] },
+    { "name": ["TypeScript"] }
+  ],
+  "minRequirements": 5
+}

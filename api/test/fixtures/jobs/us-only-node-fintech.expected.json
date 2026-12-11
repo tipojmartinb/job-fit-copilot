@@ -1,0 +1,13 @@
+{
+  "description": "US-only role with work authorization and no sponsorship: both flags must be raised.",
+  "fields": {
+    "workModel": "remote",
+    "location.usOnly": true,
+    "workAuthorization.required": true,
+    "workAuthorization.sponsorshipOffered": false,
+    "minYearsExperience": 3,
+    "salary": "$notNull"
+  },
+  "requirements": [{ "name": ["Node", "Node.js"], "importance": "required" }],
+  "minRequirements": 3
+}

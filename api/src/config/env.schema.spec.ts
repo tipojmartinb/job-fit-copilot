@@ -130,6 +130,35 @@ describe('validateEnv', () => {
     }
   });
 
+  it('defaults RUN_MIGRATIONS_ON_START to false', () => {
+    expect(validateEnv(valid).RUN_MIGRATIONS_ON_START).toBe(false);
+  });
+
+  it('parses RUN_MIGRATIONS_ON_START as a boolean ("false" is false)', () => {
+    expect(
+      validateEnv({ ...valid, RUN_MIGRATIONS_ON_START: 'true' })
+        .RUN_MIGRATIONS_ON_START,
+    ).toBe(true);
+    expect(
+      validateEnv({ ...valid, RUN_MIGRATIONS_ON_START: 'false' })
+        .RUN_MIGRATIONS_ON_START,
+    ).toBe(false);
+  });
+
+  it('fails when RUN_MIGRATIONS_ON_START is not true or false, naming the key only', () => {
+    for (const value of ['yes', '1', '']) {
+      let message = '';
+      try {
+        validateEnv({ ...valid, RUN_MIGRATIONS_ON_START: value });
+      } catch (error) {
+        message = (error as Error).message;
+      }
+
+      expect(message).toMatch(/RUN_MIGRATIONS_ON_START/);
+      if (value !== '') expect(message).not.toContain(`: ${value}`);
+    }
+  });
+
   it('lists every invalid key name', () => {
     expect(() =>
       validateEnv({ DATABASE_URL: 'nope', PORT: 'abc' }),

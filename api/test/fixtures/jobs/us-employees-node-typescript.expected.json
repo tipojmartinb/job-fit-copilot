@@ -1,0 +1,16 @@
+{
+  "description": "Implicit US-only role (employees across the US, pay by US location): usOnly must be true.",
+  "fields": {
+    "workModel": "remote",
+    "employmentType": "employee",
+    "location.usOnly": true,
+    "minYearsExperience": 7
+  },
+  "requirements": [
+    { "name": ["Node", "Node.js"], "importance": "required" },
+    { "name": ["TypeScript"], "importance": "required" },
+    { "name": ["Postgres", "PostgreSQL"], "importance": "required" },
+    { "name": ["Lambda", "AWS Lambda"], "importance": "required" }
+  ],
+  "minRequirements": 4
+}

@@ -1,0 +1,17 @@
+{
+  "description": "Remote contractor role open to LATAM and Canada, but with required overlap with EST business hours.",
+  "fields": {
+    "workModel": "remote",
+    "employmentType": "contractor",
+    "location.usOnly": false,
+    "workAuthorization.required": [null, false],
+    "minYearsExperience": 6,
+    "timezone": "$notNull"
+  },
+  "requirements": [
+    { "name": ["NestJS"], "importance": "required" },
+    { "name": ["Kubernetes"], "importance": "required" },
+    { "name": ["Python"], "importance": "preferred" }
+  ],
+  "minRequirements": 6
+}

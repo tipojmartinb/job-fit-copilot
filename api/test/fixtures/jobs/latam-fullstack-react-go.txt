@@ -1,0 +1,26 @@
+Senior Full Stack Engineer (React + Go) — Company A
+
+Company A is an AI-native platform that helps small logistics teams plan deliveries. We are a startup of about 25 people, and this role reports directly to our CTO.
+
+What you will do
+- Build customer-facing features end to end, from React interfaces to backend services.
+- Design and ship APIs and background workers, mostly written in Go.
+- Integrate third-party AI APIs into product features, such as summaries and route suggestions.
+- Review code and help us keep the codebase simple and well tested.
+
+What we are looking for
+- 6+ years of professional experience building web applications.
+- Strong React and TypeScript skills on the front end.
+- Go is the language of our backend. If you are strong in Node.js or Java, that is fine too: we will teach you Go on the job.
+- Basic experience integrating AI APIs into a product.
+- Excellent written and spoken English, because the whole team works in English.
+
+Where and how
+This is a fully remote position. We are happy to hire in Argentina and across Latin America, and we plan meetings around overlapping local afternoons.
+
+What we offer
+- 15 days of paid time off per year, plus local public holidays.
+- A learning budget and a home-office stipend.
+- A small team where your decisions ship to customers within days.
+
+To apply, send us a short note about a product you built that people actually used.

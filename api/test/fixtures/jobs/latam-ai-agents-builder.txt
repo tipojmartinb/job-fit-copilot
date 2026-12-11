@@ -1,0 +1,26 @@
+Senior Full-Stack Builder-Operator — Company B
+
+Company B builds internal tools for customer support teams. We are looking for a senior full-stack engineer who works as a "builder-operator": someone who directs AI coding agents, reviews what they produce, and ships reliable software at a fast pace.
+
+Your day to day
+- Break product ideas into small, well-specified tasks and hand them to AI coding agents.
+- Review and test the generated code, and reject what does not meet our standards.
+- Write the parts that need human judgment: architecture, data models, tricky integrations.
+- Operate what you ship: monitoring, incident response and clean-up.
+
+Requirements
+- 6+ years of professional software engineering experience.
+- Production experience with React for web interfaces.
+- Backend experience with Go and with Node.js.
+- Comfortable writing clear specs and acceptance criteria, in English.
+- A habit of testing and reviewing every change before it reaches users.
+
+Logistics
+- Fully remote, open to candidates based in Latin America, with Argentina as a priority market for this role.
+- Full-time, 40 hours per week.
+- Flexible schedule, as long as you are reachable during a few shared hours each day.
+
+Nice to have
+- Experience writing evaluation suites for LLM features.
+
+We read every application ourselves and reply within a week.

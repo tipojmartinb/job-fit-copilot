@@ -1,0 +1,24 @@
+Senior Backend Engineer — Company E
+
+Company E makes scheduling software for field-service teams. We are remote-first, with employees across the US, and we have no central office. Everyone on the team is a full-time employee.
+
+The role
+As a senior backend engineer you will lead the design of new services, mentor two mid-level engineers and keep our platform healthy as usage grows.
+
+What you will do
+- Design, build and operate backend services in Node.js and TypeScript.
+- Model data in Postgres and tune slow queries.
+- Run event-driven workloads on AWS Lambda and keep their costs under control.
+- Write design documents and review pull requests from teammates.
+
+What you bring
+- 7+ years of professional backend engineering experience.
+- Advanced Node.js and TypeScript.
+- Strong Postgres skills, including schema design and indexing.
+- Experience building and monitoring serverless workloads on AWS Lambda.
+- A track record of mentoring other engineers.
+
+Compensation
+Our pay bands depend on where you live within the US, and we share the exact band for your location during the first call. All employees receive equity, health insurance and paid parental leave.
+
+We hold two team weeks per year at a location chosen by the team, and travel is paid for by the company.

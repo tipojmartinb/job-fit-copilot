@@ -2,15 +2,17 @@ import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import type { Env } from '../config/env.schema.js';
+import { buildTypeOrmOptions } from './typeorm.options.js';
 
 @Module({
   imports: [
     TypeOrmModule.forRootAsync({
       inject: [ConfigService],
       useFactory: (config: ConfigService<Env, true>) => ({
-        type: 'postgres' as const,
-        url: config.get('DATABASE_URL', { infer: true }),
-        synchronize: false,
+        ...buildTypeOrmOptions(
+          config.get('DATABASE_URL', { infer: true }),
+          config.get('RUN_MIGRATIONS_ON_START', { infer: true }),
+        ),
         autoLoadEntities: true,
       }),
     }),
