@@ -14,6 +14,12 @@ export const envSchema = z.object({
     .enum(['true', 'false'])
     .transform((value) => value === 'true')
     .default(false),
+  // The ONE browser origin allowed by CORS (the Next.js UI). Normalized to an
+  // origin (no path, no trailing slash); never a wildcard (ADR-025).
+  WEB_ORIGIN: z
+    .url({ protocol: /^https?$/ })
+    .transform((value) => new URL(value).origin)
+    .default('http://localhost:3000'),
   // Runs pending TypeORM migrations when the API starts (ADR-018). Off by default.
   RUN_MIGRATIONS_ON_START: z
     .enum(['true', 'false'])

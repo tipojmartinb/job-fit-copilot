@@ -4,19 +4,79 @@ Frontend of **Job Fit Copilot**, an LLM-powered tool that analyzes job postings 
 
 ## Purpose
 
-A minimal Next.js UI to submit a job posting and view the result: extracted requirements, coverage verdicts (covered / partial / missing) with the CV evidence cited, and red flags (US-only, work authorization, incompatible hours). All analysis is done by the backend API.
-
-## Planned stack
-
-Next.js (React), TypeScript (strict).
+A single-page Next.js UI to paste a job posting, pick a candidate (a CV already loaded in the API) and see the result: the recommendation and score, red flags (US-only, work authorization, incompatible hours), and one verdict per requirement (covered / partial / missing) with the CV evidence cited. All analysis is done by the backend API; the web app holds no secrets and no business logic.
 
 ## Status
 
-**Day 0 — planning.** This directory has no application code yet: the Next.js scaffold is planned for Day 5.
+**Day 5 — complete.** One page (`src/app/page.tsx`) with:
+
+- a form: candidate selector (from `GET /profile`), a textarea with a live character counter (200–20000, enforced before submit), an **Analyze** button that runs `POST /jobs` then `POST /jobs/:id/match` with step-by-step progress (`aria-live`) and a **Cancel** option;
+- results: summary card (recommendation, score, counts, model, elapsed time), flags ordered blocker → warning → info with their quoted source, requirements ordered required first with verdict badges (text + icon + color), rationale and a collapsible **Evidence** list marking the cited items;
+- **Recent analyses** (`GET /jobs`): click one to load the stored job and its latest match for the selected candidate (no LLM call); when no match is stored, a **Run match** button computes it.
+
+Errors are mapped to friendly messages: validation (400, with the field messages), not found, Gemini rate limit (429: wait a minute and retry), model failures (502, showing the failure kind), and "API not reachable at <url>". If the match step fails after the posting was extracted, **Retry the match** repeats only the match.
+
+## Stack
+
+Next.js 16 (App Router), React 19, TypeScript (strict), Tailwind CSS 4, Zod (every API response is validated), Vitest + React Testing Library + jsdom. No state library and no UI kit: React state and hooks only. Fonts are the system fonts (no font request at build or run time).
+
+## How to run
+
+```bash
+# 1. From the repository root: Postgres + pgvector
+docker compose up -d --wait
+
+# 2. API (see ../api/README.md): migrations, a CV, then start it on port 3001
+cd api && npm ci
+DATABASE_URL=postgres://jfc:jfc@localhost:5432/jfc npm run migration:run
+npm run ingest:cv -- data/my-cv.txt --label me --redact "Your Full Name" --country AR --authorized AR --utc-offset-minutes -180
+npm run start:dev
+
+# 3. Web, in another terminal — `npm ci` installs exactly what package-lock.json pins (same as CI)
+cd web && npm ci && npm run dev
+# open http://localhost:3000
+```
+
+To try it without your own CV, ingest the synthetic one (`api/test/fixtures/cv/synthetic-cv.txt`, see the API README) and paste one of the synthetic postings in `api/test/fixtures/jobs/*.txt`.
 
 ## Configuration
 
-Copy the environment template (`.env.example`) to `.env.local` and adjust. `NEXT_PUBLIC_API_URL` points to the backend (default `http://localhost:3001`). Never commit real secrets.
+Copy the environment template (`.env.example`) to `.env.local` and adjust. Never commit real secrets.
+
+| Key | Where | Description | Default |
+| --- | --- | --- | --- |
+| `NEXT_PUBLIC_API_URL` | `web/` (inlined into the browser bundle when the dev server or the build starts) | Base URL of the API | `http://localhost:3001` |
+| `WEB_ORIGIN` | `api/` (not a web setting) | The single origin the API allows through CORS: it must equal the origin where this app is served | `http://localhost:3000` |
+
+`NEXT_PUBLIC_*` values are public by design (they end up in the JavaScript sent to every browser): the web app has no secret, and the Gemini key lives only in the API's environment. The browser calls the API directly (ADR-024), so if you serve the web app from another origin (for example `http://localhost:3100`), set `WEB_ORIGIN` to that origin in the API's environment and restart the API, otherwise the browser blocks the calls (the page then shows "API not reachable"). If the API is not on port 3001, set `NEXT_PUBLIC_API_URL` and restart the web server.
+
+Next.js sends anonymous telemetry by default; set `NEXT_TELEMETRY_DISABLED=1` or run `npx next telemetry disable` to turn it off.
+
+## Scripts
+
+| Script | What it does |
+| --- | --- |
+| `npm run dev` | Development server on http://localhost:3000 |
+| `npm run build` / `npm start` | Production build / serve it |
+| `npm run lint` | ESLint (Next.js core-web-vitals + TypeScript rules) |
+| `npm run typecheck` | `tsc --noEmit` |
+| `npm test` | Vitest (jsdom): API client, helpers, components, the page flow. `fetch` is faked: no network, no API needed |
+
+## Structure
+
+```
+src/
+├── app/                page.tsx (renders <AnalyzerApp />), layout.tsx, globals.css
+├── components/         AnalyzerApp (state + flow), JobForm, RecentJobs, ResultView,
+│                       SummaryCard, FlagList, RequirementRow, EvidenceList, Badge, ErrorNotice
+├── lib/
+│   ├── schemas.ts      Zod schemas of every API response (single file, mirrors api/)
+│   ├── api.ts          typed client + error mapping (ApiError kinds)
+│   ├── analysis.ts     the UI flows: analyze (POST /jobs + match), load stored, retry match
+│   ├── ordering.ts     flags by severity, required requirements first
+│   └── validation.ts   posting length limits (200–20000, trimmed like the API)
+└── test/fixtures.ts    synthetic data builders for tests
+```
 
 ## Related
 

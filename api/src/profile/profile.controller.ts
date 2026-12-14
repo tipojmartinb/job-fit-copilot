@@ -52,6 +52,11 @@ export class ProfileController {
     @Inject(ProfileService) private readonly profile: ProfileService,
   ) {}
 
+  @Get()
+  list() {
+    return this.profile.listCandidates();
+  }
+
   @Post('cv')
   ingestCv(@Body({ schema: ingestCvBodySchema }) body: IngestCvBody) {
     return this.profile.ingestCv(body);

@@ -17,6 +17,7 @@ describe('ProfileController', () => {
     search: vi.fn(),
     remove: vi.fn(),
     updateProfile: vi.fn(),
+    listCandidates: vi.fn(),
   };
 
   beforeAll(async () => {
@@ -37,6 +38,27 @@ describe('ProfileController', () => {
   });
 
   const http = () => request(app.getHttpServer());
+
+  describe('GET /profile', () => {
+    it('returns the candidate list', async () => {
+      const body = {
+        candidates: [
+          {
+            id: ID,
+            label: 'me',
+            evidenceCount: 20,
+            createdAt: '2026-02-03T04:05:06.000Z',
+          },
+        ],
+      };
+      profile.listCandidates.mockResolvedValue(body);
+
+      const res = await http().get('/profile');
+
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual(body);
+    });
+  });
 
   describe('POST /profile/cv', () => {
     it('returns 201 with the ingest summary and passes the trimmed input', async () => {

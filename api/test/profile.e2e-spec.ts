@@ -441,6 +441,43 @@ describe('Profile API (e2e)', () => {
     expect(await read(id)).toMatchObject({ utc_offset_minutes: 60 });
   });
 
+  it('GET /profile lists the candidate with its evidence count and no CV content', async () => {
+    const res = await http().get('/profile');
+
+    expect(res.status).toBe(200);
+    const { candidates } = res.body as {
+      candidates: {
+        id: string;
+        label: string;
+        evidenceCount: number;
+        createdAt: string;
+      }[];
+    };
+    const mine = candidates.find((c) => c.id === candidateId);
+    expect(mine).toEqual({
+      id: candidateId,
+      label: runLabel,
+      evidenceCount: chunks,
+      createdAt: expect.any(String),
+    });
+    expect(Number.isNaN(Date.parse(mine!.createdAt))).toBe(false);
+    for (const c of candidates) {
+      expect(Object.keys(c).sort()).toEqual([
+        'createdAt',
+        'evidenceCount',
+        'id',
+        'label',
+      ]);
+    }
+    const times = candidates.map((c) => Date.parse(c.createdAt));
+    expect(times).toEqual([...times].sort((a, b) => b - a));
+    const body = JSON.stringify(res.body).toLowerCase();
+    expect(body).not.toContain('embedding');
+    for (const secret of SYNTHETIC_PII) {
+      expect(body).not.toContain(secret.toLowerCase());
+    }
+  });
+
   it('DELETE /profile/:id returns 204 and cascades to the evidence', async () => {
     expect(await evidenceCount(candidateId)).toBeGreaterThan(0);
 

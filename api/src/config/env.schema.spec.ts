@@ -159,6 +159,35 @@ describe('validateEnv', () => {
     }
   });
 
+  it('defaults WEB_ORIGIN to the local Next.js dev server', () => {
+    expect(validateEnv(valid).WEB_ORIGIN).toBe('http://localhost:3000');
+  });
+
+  it('accepts an http or https origin for WEB_ORIGIN and normalizes it', () => {
+    expect(
+      validateEnv({ ...valid, WEB_ORIGIN: 'https://app.example.com' })
+        .WEB_ORIGIN,
+    ).toBe('https://app.example.com');
+    expect(
+      validateEnv({ ...valid, WEB_ORIGIN: 'http://localhost:3100/' })
+        .WEB_ORIGIN,
+    ).toBe('http://localhost:3100');
+  });
+
+  it('fails when WEB_ORIGIN is a wildcard, not a URL or not http(s), naming the key only', () => {
+    for (const value of ['*', 'not-a-url', 'ftp://files.example.com', '']) {
+      let message = '';
+      try {
+        validateEnv({ ...valid, WEB_ORIGIN: value });
+      } catch (error) {
+        message = (error as Error).message;
+      }
+
+      expect(message).toMatch(/WEB_ORIGIN/);
+      if (value !== '') expect(message).not.toContain(`: ${value}`);
+    }
+  });
+
   it('lists every invalid key name', () => {
     expect(() =>
       validateEnv({ DATABASE_URL: 'nope', PORT: 'abc' }),

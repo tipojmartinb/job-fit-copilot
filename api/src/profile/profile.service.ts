@@ -42,6 +42,13 @@ export interface EvidenceItem {
   text: string;
 }
 
+export interface CandidateSummary {
+  id: string;
+  label: string;
+  evidenceCount: number;
+  createdAt: Date;
+}
+
 export interface SearchResult extends EvidenceItem {
   /** Cosine distance to the query: 0 is identical, smaller is closer. */
   distance: number;
@@ -137,6 +144,34 @@ export class ProfileService {
     });
 
     return { candidateId, chunks: chunks.length, redactions: redacted.counts };
+  }
+
+  /**
+   * Candidates for the UI's selector: id, label, how many evidence items they
+   * have and when they were created. No CV text, no attributes, no vectors.
+   */
+  async listCandidates(): Promise<{ candidates: CandidateSummary[] }> {
+    const rows: {
+      id: string;
+      label: string;
+      evidenceCount: number | string;
+      createdAt: Date;
+    }[] = await this.dataSource.query(
+      `SELECT c.id, c.label, c.created_at AS "createdAt",
+              count(e.id)::int AS "evidenceCount"
+       FROM candidates c
+       LEFT JOIN evidence e ON e.candidate_id = c.id
+       GROUP BY c.id
+       ORDER BY c.created_at DESC, c.id DESC`,
+    );
+    return {
+      candidates: rows.map((row) => ({
+        id: row.id,
+        label: row.label,
+        evidenceCount: Number(row.evidenceCount),
+        createdAt: row.createdAt,
+      })),
+    };
   }
 
   /** Lists a candidate's evidence in CV order, without vectors. */

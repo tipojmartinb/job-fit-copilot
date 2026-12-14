@@ -18,6 +18,16 @@ export interface StoredJob {
   createdAt: Date;
 }
 
+export interface JobSummary {
+  id: string;
+  title: string;
+  company: string | null;
+  createdAt: Date;
+}
+
+/** How many jobs `GET /jobs` returns. */
+export const RECENT_JOBS_LIMIT = 20;
+
 @Injectable()
 export class JobsService {
   constructor(
@@ -56,6 +66,26 @@ export class JobsService {
       requirements: job.requirements,
       model: job.model,
       createdAt: job.createdAt,
+    };
+  }
+
+  /**
+   * The latest jobs, newest first, for the UI's "recent analyses" list. Only
+   * id, title, company and date leave here: not the raw posting text.
+   */
+  async listRecent(): Promise<{ jobs: JobSummary[] }> {
+    const rows = await this.jobs.find({
+      select: { id: true, requirements: true, createdAt: true },
+      order: { createdAt: 'DESC', id: 'DESC' },
+      take: RECENT_JOBS_LIMIT,
+    });
+    return {
+      jobs: rows.map((job) => ({
+        id: job.id,
+        title: job.requirements.title,
+        company: job.requirements.company,
+        createdAt: job.createdAt,
+      })),
     };
   }
 }

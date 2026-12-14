@@ -242,6 +242,40 @@
         },
         "description": "Latest stored match of the job for the candidate. Expect 200 with the same shape as POST match, or 404 when none is stored (or unknown job/candidate). Makes no LLM call and has no side effects. 400 for a missing or invalid candidateId or job id."
       }
+    },
+    {
+      "name": "GET profile (candidates)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/profile",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "profile"
+          ]
+        },
+        "description": "Candidates for the UI selector. Expect 200 { candidates: [{ id, label, evidenceCount, createdAt }] }, newest first. No CV text and no attributes. Empty list when no CV was ingested (use `npm run ingest:cv`)."
+      }
+    },
+    {
+      "name": "GET jobs (recent)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/jobs",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "jobs"
+          ]
+        },
+        "description": "The 20 most recent jobs, newest first. Expect 200 { jobs: [{ id, title, company, createdAt }] }. Title and company come from the stored extraction; the posting text is never returned."
+      }
     }
   ]
 }

@@ -486,3 +486,55 @@ describe('ProfileService.searchByVector', () => {
     ]);
   });
 });
+
+describe('ProfileService.listCandidates', () => {
+  it('lists candidates with their evidence count, newest first, and no CV text', async () => {
+    const { service, dataSource } = setup();
+    const createdAt = new Date('2026-02-03T04:05:06Z');
+    dataSource.query.mockResolvedValue([
+      { id: CANDIDATE_ID, label: 'me', evidenceCount: 20, createdAt },
+    ]);
+
+    const out = await service.listCandidates();
+
+    expect(out).toEqual({
+      candidates: [
+        { id: CANDIDATE_ID, label: 'me', evidenceCount: 20, createdAt },
+      ],
+    });
+    const sql = dataSource.query.mock.calls[0]![0] as string;
+    expect(sql).toMatch(/LEFT JOIN evidence/);
+    expect(sql).toMatch(/ORDER BY c\.created_at DESC/);
+    expect(sql).not.toMatch(/embedding|e\.text|e\.source/);
+  });
+
+  it('keeps only the public fields of each row and counts as a number', async () => {
+    const { service, dataSource } = setup();
+    dataSource.query.mockResolvedValue([
+      {
+        id: CANDIDATE_ID,
+        label: 'me',
+        evidenceCount: '7',
+        createdAt: new Date('2026-02-03T04:05:06Z'),
+        country_code: 'AR',
+      },
+    ]);
+
+    const { candidates } = await service.listCandidates();
+
+    expect(Object.keys(candidates[0]!).sort()).toEqual([
+      'createdAt',
+      'evidenceCount',
+      'id',
+      'label',
+    ]);
+    expect(candidates[0]!.evidenceCount).toBe(7);
+  });
+
+  it('returns an empty list when nothing was ingested', async () => {
+    const { service, dataSource } = setup();
+    dataSource.query.mockResolvedValue([]);
+
+    await expect(service.listCandidates()).resolves.toEqual({ candidates: [] });
+  });
+});

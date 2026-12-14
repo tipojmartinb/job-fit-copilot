@@ -31,6 +31,11 @@ export class JobsController {
     return this.jobs.create(body.text);
   }
 
+  @Get()
+  list() {
+    return this.jobs.listRecent();
+  }
+
   @Get(':id')
   findOne(@Param('id', new ParseUUIDPipe()) id: string) {
     return this.jobs.findOne(id);

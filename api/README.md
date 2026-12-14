@@ -15,7 +15,7 @@ NestJS, TypeScript (strict), TypeORM (raw SQL for vector operations), Postgres +
 
 ## Status
 
-**Day 4 — complete.** Day 1: NestJS 12 scaffold, environment validation (Zod, fail fast), TypeORM connection to Postgres, `GET /health` (Terminus, database ping), `LlmModule` (Gemini text generation and embeddings behind dependency injection, typed `LlmError`) and a smoke test against the real API. Day 2: schema-validated structured output (`LlmService.generateJson` with bounded retries and one repair attempt), job requirement extraction (`JobsModule`: `POST /jobs`, `GET /jobs/:id`), the `jobs` table through TypeORM migrations, a grounding check on verbatim quotes, and 5 synthetic fixtures with a real-run script. Day 3: CV ingestion (`ProfileModule`): PII redaction (ADR-020), chunking into self-contained evidence items, embeddings with task types, `candidates` and `evidence` tables with `vector(3072)` and exact cosine search (ADR-019), `/profile/*` endpoints and the `npm run ingest:cv` CLI, verified with the real free-tier Gemini on a synthetic CV. Day 4: matching (`MatchingModule`): `POST /jobs/:jobId/match` (retrieval, one batched LLM judgment with validated citations, deterministic flags, score and recommendation, stored in `matches`) and `GET /jobs/:jobId/match?candidateId=` (latest stored result), candidate attributes (`PATCH /profile/:candidateId`), and `npm run match:fixtures`, verified with the real free-tier Gemini on the synthetic CV and fixtures (ADR-021 to ADR-023).
+**Day 5 — API side complete** (the UI itself lives in `../web/`). Day 5 added CORS for one configured origin (`WEB_ORIGIN`, ADR-025) and the two list endpoints the UI needs, `GET /profile` and `GET /jobs`. Day 1: NestJS 12 scaffold, environment validation (Zod, fail fast), TypeORM connection to Postgres, `GET /health` (Terminus, database ping), `LlmModule` (Gemini text generation and embeddings behind dependency injection, typed `LlmError`) and a smoke test against the real API. Day 2: schema-validated structured output (`LlmService.generateJson` with bounded retries and one repair attempt), job requirement extraction (`JobsModule`: `POST /jobs`, `GET /jobs/:id`), the `jobs` table through TypeORM migrations, a grounding check on verbatim quotes, and 5 synthetic fixtures with a real-run script. Day 3: CV ingestion (`ProfileModule`): PII redaction (ADR-020), chunking into self-contained evidence items, embeddings with task types, `candidates` and `evidence` tables with `vector(3072)` and exact cosine search (ADR-019), `/profile/*` endpoints and the `npm run ingest:cv` CLI, verified with the real free-tier Gemini on a synthetic CV. Day 4: matching (`MatchingModule`): `POST /jobs/:jobId/match` (retrieval, one batched LLM judgment with validated citations, deterministic flags, score and recommendation, stored in `matches`) and `GET /jobs/:jobId/match?candidateId=` (latest stored result), candidate attributes (`PATCH /profile/:candidateId`), and `npm run match:fixtures`, verified with the real free-tier Gemini on the synthetic CV and fixtures (ADR-021 to ADR-023).
 
 ## Planned API (draft)
 
@@ -24,6 +24,8 @@ NestJS, TypeScript (strict), TypeORM (raw SQL for vector operations), Postgres +
 - `POST /jobs/:jobId/match` (computes and stores) and `GET /jobs/:jobId/match?candidateId=` (latest stored result) — verdicts with cited evidence, flags, score and recommendation (implemented, see [Matching API](#matching-api-day-4)).
 - `PATCH /profile/:candidateId` — candidate attributes used by the flags (implemented).
 - `POST /profile/cv`, `GET /profile/:id/evidence`, `POST /profile/:id/search`, `DELETE /profile/:id` — CV ingestion and evidence search (implemented, see [CV ingestion API](#cv-ingestion-api-day-3)).
+- `GET /profile` — candidates for the UI selector: `{ candidates: [{ id, label, evidenceCount, createdAt }] }` (implemented, see [Browser access](#browser-access-cors-and-list-endpoints-day-5)).
+- `GET /jobs` — the 20 most recent jobs: `{ jobs: [{ id, title, company, createdAt }] }` (implemented).
 - `GET /health` — health check (implemented): Terminus standard response with a database ping.
 - `POST /llm/generate`, `POST /llm/embed`, `GET /llm/models` — dev-only LLM playground (implemented), see [Trying the LLM from Postman/curl](#trying-the-llm-from-postmancurl).
 
@@ -40,6 +42,7 @@ Copy the environment template (`.env.example`) to `.env` and fill in values. Nev
 | `PORT` | HTTP port | `3001` |
 | `NODE_ENV` | `development`, `test` or `production` | `development` |
 | `LLM_PLAYGROUND_ENABLED` | `true` or `false`; in production the `/llm/*` routes answer 404 unless this is `true` | `false` |
+| `WEB_ORIGIN` | The single browser origin allowed by CORS (the web UI), an `http(s)` URL; normalized to its origin (`http://localhost:3000/` becomes `http://localhost:3000`). Never a wildcard (ADR-025) | `http://localhost:3000` |
 | `RUN_MIGRATIONS_ON_START` | `true` or `false`; run pending TypeORM migrations when the API starts (ADR-018). Keep `false` unless you want that; use `npm run migration:run` instead | `false` |
 
 The app validates these at startup (`src/config/env.schema.ts`) and refuses to start if a key is missing or invalid. The error lists key names only, never values.
@@ -212,6 +215,29 @@ npm run match:fixtures -- us-only-node-fintech --details # one fixture, with per
 
 Makes real Gemini calls (free tier): 3 per fixture (extraction, one batch of query embeddings, one judgment); synthetic data only. Prints one row per fixture (flags, `covered/partial/missing`, `scorePct`, recommendation) and checks the documented expectations (`src/matching/fixture-checks.ts`): the `us-*` fixtures must raise a `us_only` or `work_authorization` blocker and `skip`; the `latam-*` fixtures no blocker; `backend-node-est-hours` a `timezone_overlap` flag. It exits non-zero on a mismatch or a failed call. Options: `--candidate <label-or-id>` (default `synthetic-alex`), `--keep` (keep the created jobs and matches; by default they are deleted at the end), `--details`.
 
+## Browser access (CORS) and list endpoints (Day 5)
+
+The web UI (`../web/`) calls this API directly from the browser (ADR-024), so the API sends CORS headers (ADR-025):
+
+- **Exactly one allowed origin**, `WEB_ORIGIN` (default `http://localhost:3000`, validated as an `http(s)` URL, key name only in errors). Any other origin gets no `Access-Control-Allow-Origin` header, so the browser blocks it. No wildcard, no cookies or credentials.
+- Methods `GET`, `POST`, `PATCH`, `DELETE`; the only allowed request header is `Content-Type` (JSON).
+- Requests without an `Origin` header (curl, Postman, the CLI scripts) are unaffected.
+- To serve the UI from another origin, set `WEB_ORIGIN` for the API process and restart it (`WEB_ORIGIN=http://localhost:3100 npm run start:dev`).
+- The API still has **no authentication** until phase 2: CORS only controls which web pages may read the answers in a browser, it does not protect the API from other clients. Keep it on localhost.
+
+| Request | Response |
+| --- | --- |
+| `GET /profile` | `200 { candidates: [{ id, label, evidenceCount, createdAt }] }`, newest first. No CV text, no attributes, no vectors; `[]` when no CV was ingested |
+| `GET /jobs` | `200 { jobs: [{ id, title, company, createdAt }] }`, the latest 20, newest first. `title` and `company` come from the stored extraction (`company` can be `null`); the posting text is never returned |
+
+```bash
+curl localhost:3001/profile
+curl localhost:3001/jobs
+# Preflight as the browser sends it (allowed origin: Access-Control-Allow-Origin is echoed; another origin: header absent)
+curl -si -X OPTIONS localhost:3001/jobs -H 'Origin: http://localhost:3000' \
+  -H 'Access-Control-Request-Method: POST' -H 'Access-Control-Request-Headers: content-type'
+```
+
 ## Gemini smoke test
 
 ```bash
@@ -228,7 +254,7 @@ Model availability changes, and a model can appear in the listing yet fail with 
 
 A dev-only playground lets you call Gemini through the API and see the answer (ADR-015). Start the API (see [How to run](#how-to-run)); the Gemini key stays in the API's environment, so requests need no key or auth.
 
-**Postman:** *Import* → choose [`postman/job-fit-copilot.postman_collection.json`](postman/job-fit-copilot.postman_collection.json). The collection variable `baseUrl` is `http://localhost:3001`; change it if you set another `PORT`. It has four requests:
+**Postman:** *Import* → choose [`postman/job-fit-copilot.postman_collection.json`](postman/job-fit-copilot.postman_collection.json). The collection variable `baseUrl` is `http://localhost:3001`; change it if you set another `PORT`. It has these requests (the table lists the first four; the collection also has the profile, match and list requests, including `GET profile (candidates)` and `GET jobs (recent)`):
 
 | Request | Body | Response |
 | --- | --- | --- |

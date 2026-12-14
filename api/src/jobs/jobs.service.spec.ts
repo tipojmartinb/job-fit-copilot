@@ -17,16 +17,18 @@ function setup() {
     createdAt: new Date('2026-01-02T03:04:05Z'),
   }));
   const findOneBy = vi.fn<(where: { id: string }) => Promise<Job | null>>();
+  const find = vi.fn<(options: object) => Promise<Partial<Job>[]>>();
   const repo = {
     create: (value: Partial<Job>) => value,
     save,
     findOneBy,
+    find,
   } as unknown as Repository<Job>;
   const service = new JobsService(
     { extract } as unknown as JobExtractionService,
     repo,
   );
-  return { extract, save, findOneBy, service };
+  return { extract, save, findOneBy, find, service };
 }
 
 describe('JobsService', () => {
@@ -99,6 +101,60 @@ describe('JobsService', () => {
       await expect(service.findOne(ID)).rejects.toBeInstanceOf(
         NotFoundException,
       );
+    });
+  });
+
+  describe('listRecent', () => {
+    it('asks for the newest 20 jobs without the raw text and maps title and company', async () => {
+      const { find, service } = setup();
+      find.mockResolvedValue([
+        {
+          id: ID,
+          requirements: validRequirements({
+            title: 'Staff Engineer',
+            company: 'Company A',
+          }),
+          createdAt: new Date('2026-01-02T03:04:05Z'),
+        },
+        {
+          id: 'b2b6f2c1-6f0e-4a57-9a43-2f6d6a8d9c11',
+          requirements: validRequirements({ title: 'Backend Dev', company: null }),
+          createdAt: new Date('2026-01-01T03:04:05Z'),
+        },
+      ]);
+
+      const out = await service.listRecent();
+
+      expect(find).toHaveBeenCalledWith({
+        select: { id: true, requirements: true, createdAt: true },
+        order: { createdAt: 'DESC', id: 'DESC' },
+        take: 20,
+      });
+      expect(out).toEqual({
+        jobs: [
+          {
+            id: ID,
+            title: 'Staff Engineer',
+            company: 'Company A',
+            createdAt: new Date('2026-01-02T03:04:05Z'),
+          },
+          {
+            id: 'b2b6f2c1-6f0e-4a57-9a43-2f6d6a8d9c11',
+            title: 'Backend Dev',
+            company: null,
+            createdAt: new Date('2026-01-01T03:04:05Z'),
+          },
+        ],
+      });
+      expect(JSON.stringify(out)).not.toContain('rawText');
+      expect(JSON.stringify(out)).not.toContain('NestJS');
+    });
+
+    it('returns an empty list when there are no jobs', async () => {
+      const { find, service } = setup();
+      find.mockResolvedValue([]);
+
+      await expect(service.listRecent()).resolves.toEqual({ jobs: [] });
     });
   });
 });

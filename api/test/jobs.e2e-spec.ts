@@ -195,4 +195,68 @@ describe('Jobs API (e2e)', () => {
       expect(after).toBe(before);
     },
   );
+
+  it('GET /jobs lists the newest jobs first with title and company only', async () => {
+    generateJson.mockResolvedValue(
+      validRequirements({ title: 'Older role', company: 'Company A' }),
+    );
+    const older = await post(POSTING);
+    generateJson.mockResolvedValue(
+      validRequirements({ title: 'Newer role', company: null }),
+    );
+    const newer = await post(POSTING);
+    expect([older.status, newer.status]).toEqual([201, 201]);
+    createdIds.push(older.body.id, newer.body.id);
+
+    const res = await request(app.getHttpServer()).get('/jobs').expect(200);
+
+    const { jobs } = res.body as {
+      jobs: {
+        id: string;
+        title: string;
+        company: string | null;
+        createdAt: string;
+      }[];
+    };
+    expect(jobs.length).toBeLessThanOrEqual(20);
+    const ids = jobs.map((job) => job.id);
+    expect(ids).toContain(older.body.id);
+    expect(ids).toContain(newer.body.id);
+    expect(ids.indexOf(newer.body.id)).toBeLessThan(ids.indexOf(older.body.id));
+    expect(jobs.find((job) => job.id === newer.body.id)).toEqual({
+      id: newer.body.id,
+      title: 'Newer role',
+      company: null,
+      createdAt: expect.any(String),
+    });
+    expect(jobs.find((job) => job.id === older.body.id)).toMatchObject({
+      title: 'Older role',
+      company: 'Company A',
+    });
+    const times = jobs.map((job) => Date.parse(job.createdAt));
+    expect(times).toEqual([...times].sort((a, b) => b - a));
+    for (const job of jobs) {
+      expect(Object.keys(job).sort()).toEqual([
+        'company',
+        'createdAt',
+        'id',
+        'title',
+      ]);
+    }
+    expect(JSON.stringify(res.body)).not.toContain('NestJS');
+    expect(JSON.stringify(res.body)).not.toContain('rawText');
+  });
+
+  it('GET /jobs returns at most 20 jobs', async () => {
+    generateJson.mockResolvedValue(validRequirements());
+    for (let i = 0; i < 21; i += 1) {
+      const res = await post(POSTING);
+      expect(res.status).toBe(201);
+      createdIds.push(res.body.id);
+    }
+
+    const res = await request(app.getHttpServer()).get('/jobs').expect(200);
+
+    expect(res.body.jobs).toHaveLength(20);
+  });
 });

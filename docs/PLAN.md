@@ -8,7 +8,7 @@ Scope: a working MVP in one week, at roughly 1.5–2 hours per day. Anything not
 - [x] **Day 2** — Job requirement extraction with schema validation, retries, error handling (`POST /jobs`, `GET /jobs/:id`, `jobs` table via migration, grounding check, 5 synthetic fixtures; ADR-016 to ADR-018).
 - [x] **Day 3** — CV ingestion (PII redaction), evidence embeddings in pgvector (`POST /profile/cv`, `GET /profile/:id/evidence`, `POST /profile/:id/search`, `DELETE /profile/:id`, `npm run ingest:cv`, `candidates` and `evidence` tables; ADR-019, ADR-020).
 - [x] **Day 4** — Matching (vector search + LLM judgment with citations) and flags (`POST /jobs/:jobId/match`, `GET /jobs/:jobId/match?candidateId=`, `PATCH /profile/:candidateId`, `matches` table, deterministic flags and score, `npm run match:fixtures`; ADR-021 to ADR-023).
-- [ ] **Day 5** — Minimal Next.js UI in `web/`.
+- [x] **Day 5** — Minimal Next.js UI in `web/` (paste a posting, pick a candidate, analyze, see recommendation, flags and per-requirement verdicts with cited evidence, recent analyses), plus CORS for one configured origin and `GET /profile` / `GET /jobs` in the API; `web` job in CI (ADR-024, ADR-025).
 - [ ] **Day 6** — Evals with real postings + tests.
 - [ ] **Day 7** — README/AGENTS polish, publish readiness (push/publish is the author's decision).
 
@@ -22,7 +22,9 @@ flowchart LR
     Api -->|embeddings| Gemini
 ```
 
-NestJS modules: `LlmModule` (Gemini client, schema-validated output with bounded retries; implemented), `JobsModule` (requirement extraction and storage; implemented on Day 2), `ProfileModule` (CV ingestion and evidence search; implemented on Day 3), `MatchingModule` (retrieval, one batched LLM judgment, deterministic flags and score; implemented on Day 4).
+The browser calls the API directly: CORS allows only the configured `WEB_ORIGIN` (default `http://localhost:3000`), see ADR-024 and ADR-025.
+
+NestJS modules: `LlmModule` (Gemini client, schema-validated output with bounded retries; implemented), `JobsModule` (requirement extraction and storage; implemented on Day 2), `ProfileModule` (CV ingestion and evidence search; implemented on Day 3), `MatchingModule` (retrieval, one batched LLM judgment, deterministic flags and score; implemented on Day 4). The web app (`web/`, Day 5) is one page: form, results, recent analyses.
 
 ## Draft API
 
@@ -39,6 +41,8 @@ This is a draft; it will be refined while building.
 | `GET` | `/profile/:candidateId/evidence` | Day 3, implemented. `200 { count, evidence: [{ id, source, text }] }` in CV order, no vectors; `404` unknown, `400` invalid uuid. |
 | `POST` | `/profile/:candidateId/search` | Day 3, implemented. Body `{ query (1–500), limit? (1–10, default 3) }`. `200 { results: [{ id, source, text, distance }] }` ordered by cosine distance ascending (exact scan, `RETRIEVAL_QUERY`). |
 | `DELETE` | `/profile/:candidateId` | Day 3, implemented. `204`; evidence is deleted with the candidate (cascade); `404` unknown. |
+| `GET` | `/profile` | Day 5, implemented. `200 { candidates: [{ id, label, evidenceCount, createdAt }] }`, newest first; no CV text, attributes or vectors. For the UI's candidate selector. |
+| `GET` | `/jobs` | Day 5, implemented. `200 { jobs: [{ id, title, company, createdAt }] }`, latest 20, newest first (title and company from the stored extraction; no posting text). For the UI's "Recent analyses". |
 | `GET` | `/health` | Liveness check (Day 1). |
 
 ## Draft data model
