@@ -38,6 +38,10 @@ function setup() {
       calls.push('delete evidence');
       return { affected: 0 };
     }),
+    update: vi.fn(async () => {
+      calls.push('update');
+      return { affected: 1 };
+    }),
   };
   const transaction = vi.fn(async (work: (m: typeof manager) => unknown) => {
     calls.push('begin');
@@ -151,6 +155,9 @@ describe('ProfileService.ingestCv', () => {
     manager.findOne.mockResolvedValue({
       id: CANDIDATE_ID,
       label: 'me',
+      countryCode: null,
+      authorizedCountries: [],
+      utcOffsetMinutes: null,
       createdAt: new Date(),
     });
 
@@ -296,5 +303,186 @@ describe('ProfileService.search', () => {
       NotFoundException,
     );
     expect(embed).not.toHaveBeenCalled();
+  });
+});
+
+describe('ProfileService.ingestCv with candidate attributes', () => {
+  it('stores the given attributes on the candidate inside the same transaction', async () => {
+    const { service, manager, calls } = setup();
+
+    await ingest(service, {
+      profile: {
+        countryCode: 'AR',
+        authorizedCountries: ['AR'],
+        utcOffsetMinutes: -180,
+      },
+    });
+
+    expect(manager.update).toHaveBeenCalledWith(
+      Candidate,
+      { id: CANDIDATE_ID },
+      {
+        countryCode: 'AR',
+        authorizedCountries: ['AR'],
+        utcOffsetMinutes: -180,
+      },
+    );
+    expect(calls.indexOf('begin')).toBeLessThan(calls.indexOf('update'));
+    expect(calls.indexOf('update')).toBeLessThan(calls.indexOf('commit'));
+  });
+
+  it('updates the attributes of an existing label and only the ones given', async () => {
+    const { service, manager } = setup();
+    manager.findOne.mockResolvedValue({
+      id: CANDIDATE_ID,
+      label: 'me',
+      createdAt: new Date(),
+    } as Candidate);
+
+    await ingest(service, { profile: { utcOffsetMinutes: null } });
+
+    expect(manager.update).toHaveBeenCalledWith(
+      Candidate,
+      { id: CANDIDATE_ID },
+      { utcOffsetMinutes: null },
+    );
+  });
+
+  it('leaves the attributes alone when no profile is given', async () => {
+    const { service, manager } = setup();
+
+    await ingest(service);
+    await ingest(service, { profile: {} });
+
+    expect(manager.update).not.toHaveBeenCalled();
+  });
+
+  it('keeps the ingest result unchanged', async () => {
+    const { service } = setup();
+
+    const result = await ingest(service, {
+      profile: { countryCode: 'AR' },
+    });
+
+    expect(Object.keys(result).sort()).toEqual([
+      'candidateId',
+      'chunks',
+      'redactions',
+    ]);
+  });
+});
+
+describe('ProfileService.getProfile and updateProfile', () => {
+  const stored = {
+    id: CANDIDATE_ID,
+    label: 'me',
+    countryCode: 'AR',
+    authorizedCountries: ['AR'],
+    utcOffsetMinutes: -180,
+    createdAt: new Date(),
+  };
+
+  function repoSetup(row: object | null = stored) {
+    const base = setup();
+    const repo = {
+      findOneBy: vi.fn(async () => row),
+      update: vi.fn(async () => ({ affected: 1 })),
+    };
+    (base.dataSource as unknown as { getRepository: unknown }).getRepository =
+      () => repo;
+    return { ...base, repo };
+  }
+
+  it('returns the attributes, with an empty list when none are stored', async () => {
+    const { service } = repoSetup({ ...stored, authorizedCountries: null });
+
+    await expect(service.getProfile(CANDIDATE_ID)).resolves.toEqual({
+      candidateId: CANDIDATE_ID,
+      countryCode: 'AR',
+      authorizedCountries: [],
+      utcOffsetMinutes: -180,
+    });
+  });
+
+  it('throws 404 for an unknown candidate', async () => {
+    const { service, repo } = repoSetup(null);
+
+    await expect(service.getProfile(CANDIDATE_ID)).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
+    await expect(
+      service.updateProfile(CANDIDATE_ID, { countryCode: 'US' }),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    expect(repo.update).not.toHaveBeenCalled();
+  });
+
+  it('updates only the given attributes and returns the new profile', async () => {
+    const { service, repo } = repoSetup();
+
+    const profile = await service.updateProfile(CANDIDATE_ID, {
+      countryCode: 'US',
+      utcOffsetMinutes: null,
+    });
+
+    expect(repo.update).toHaveBeenCalledWith(
+      { id: CANDIDATE_ID },
+      { countryCode: 'US', utcOffsetMinutes: null },
+    );
+    expect(profile).toEqual({
+      candidateId: CANDIDATE_ID,
+      countryCode: 'US',
+      authorizedCountries: ['AR'],
+      utcOffsetMinutes: null,
+    });
+  });
+
+  it('replaces the whole authorized list when it is given', async () => {
+    const { service, repo } = repoSetup();
+
+    const profile = await service.updateProfile(CANDIDATE_ID, {
+      authorizedCountries: [],
+    });
+
+    expect(repo.update).toHaveBeenCalledWith(
+      { id: CANDIDATE_ID },
+      { authorizedCountries: [] },
+    );
+    expect(profile.authorizedCountries).toEqual([]);
+  });
+
+  it('does not write when nothing is given', async () => {
+    const { service, repo } = repoSetup();
+
+    await service.updateProfile(CANDIDATE_ID, {});
+
+    expect(repo.update).not.toHaveBeenCalled();
+  });
+});
+
+describe('ProfileService.searchByVector', () => {
+  it('runs the parameterized cosine search with the given vector and no LLM call', async () => {
+    const { service, embed, dataSource } = setup();
+    dataSource.query.mockResolvedValueOnce([
+      { id: 'e1', source: 'S', text: 'T', distance: '0.25' },
+    ]);
+
+    const results = await service.searchByVector(
+      CANDIDATE_ID,
+      fakeEmbedding('kubernetes'),
+      3,
+    );
+
+    expect(embed).not.toHaveBeenCalled();
+    expect(dataSource.query).toHaveBeenCalledTimes(1);
+    const [sql, params] = dataSource.query.mock.calls[0]!;
+    expect(sql).toMatch(
+      /ORDER BY embedding <=> \$1::vector ASC, id ASC\s+LIMIT \$3/,
+    );
+    expect(sql).toContain('WHERE candidate_id = $2');
+    expect(params[0]).toMatch(/^\[.*\]$/);
+    expect(params.slice(1)).toEqual([CANDIDATE_ID, 3]);
+    expect(results).toEqual([
+      { id: 'e1', source: 'S', text: 'T', distance: 0.25 },
+    ]);
   });
 });

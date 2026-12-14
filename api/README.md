@@ -15,13 +15,14 @@ NestJS, TypeScript (strict), TypeORM (raw SQL for vector operations), Postgres +
 
 ## Status
 
-**Day 3 — complete.** Day 1: NestJS 12 scaffold, environment validation (Zod, fail fast), TypeORM connection to Postgres, `GET /health` (Terminus, database ping), `LlmModule` (Gemini text generation and embeddings behind dependency injection, typed `LlmError`) and a smoke test against the real API. Day 2: schema-validated structured output (`LlmService.generateJson` with bounded retries and one repair attempt), job requirement extraction (`JobsModule`: `POST /jobs`, `GET /jobs/:id`), the `jobs` table through TypeORM migrations, a grounding check on verbatim quotes, and 5 synthetic fixtures with a real-run script. Day 3: CV ingestion (`ProfileModule`): PII redaction (ADR-020), chunking into self-contained evidence items, embeddings with task types, `candidates` and `evidence` tables with `vector(3072)` and exact cosine search (ADR-019), `/profile/*` endpoints and the `npm run ingest:cv` CLI, verified with the real free-tier Gemini on a synthetic CV. Matching (`/jobs/:id/match`) is planned.
+**Day 4 — complete.** Day 1: NestJS 12 scaffold, environment validation (Zod, fail fast), TypeORM connection to Postgres, `GET /health` (Terminus, database ping), `LlmModule` (Gemini text generation and embeddings behind dependency injection, typed `LlmError`) and a smoke test against the real API. Day 2: schema-validated structured output (`LlmService.generateJson` with bounded retries and one repair attempt), job requirement extraction (`JobsModule`: `POST /jobs`, `GET /jobs/:id`), the `jobs` table through TypeORM migrations, a grounding check on verbatim quotes, and 5 synthetic fixtures with a real-run script. Day 3: CV ingestion (`ProfileModule`): PII redaction (ADR-020), chunking into self-contained evidence items, embeddings with task types, `candidates` and `evidence` tables with `vector(3072)` and exact cosine search (ADR-019), `/profile/*` endpoints and the `npm run ingest:cv` CLI, verified with the real free-tier Gemini on a synthetic CV. Day 4: matching (`MatchingModule`): `POST /jobs/:jobId/match` (retrieval, one batched LLM judgment with validated citations, deterministic flags, score and recommendation, stored in `matches`) and `GET /jobs/:jobId/match?candidateId=` (latest stored result), candidate attributes (`PATCH /profile/:candidateId`), and `npm run match:fixtures`, verified with the real free-tier Gemini on the synthetic CV and fixtures (ADR-021 to ADR-023).
 
 ## Planned API (draft)
 
 - `POST /jobs` — submit a posting, extract requirements (implemented, see [Jobs API](#jobs-api-day-2)).
 - `GET /jobs/:id` — job with its requirements (implemented).
-- `GET /jobs/:id/match` — verdicts with cited evidence, and flags.
+- `POST /jobs/:jobId/match` (computes and stores) and `GET /jobs/:jobId/match?candidateId=` (latest stored result) — verdicts with cited evidence, flags, score and recommendation (implemented, see [Matching API](#matching-api-day-4)).
+- `PATCH /profile/:candidateId` — candidate attributes used by the flags (implemented).
 - `POST /profile/cv`, `GET /profile/:id/evidence`, `POST /profile/:id/search`, `DELETE /profile/:id` — CV ingestion and evidence search (implemented, see [CV ingestion API](#cv-ingestion-api-day-3)).
 - `GET /health` — health check (implemented): Terminus standard response with a database ping.
 - `POST /llm/generate`, `POST /llm/embed`, `GET /llm/models` — dev-only LLM playground (implemented), see [Trying the LLM from Postman/curl](#trying-the-llm-from-postmancurl).
@@ -141,7 +142,7 @@ curl -X POST localhost:3001/profile/<candidateId>/search -H 'Content-Type: appli
 3. Run the CLI and read only its counts:
 
 ```bash
-npm run ingest:cv -- data/my-cv.txt --label me --redact "Your Full Name" --redact "Your Street 123" --redact "ID-123456"
+npm run ingest:cv -- data/my-cv.txt --label me --redact "Your Full Name" --redact "Your Street 123" --redact "ID-123456" --country AR --authorized AR --utc-offset-minutes -180
 # candidateId: <uuid>
 # chunks: <n>
 # redactions: {"email":1,"phone":1,"url":2,"term":4}
@@ -150,6 +151,66 @@ npm run ingest:cv -- data/my-cv.txt --label me --redact "Your Full Name" --redac
 The CLI loads the configuration the normal way (`.env`), reads the file, ingests it through `ProfileService` and prints only the candidate id, the number of chunks and the redaction counts: never CV content. Check what was stored with `GET /profile/<candidateId>/evidence` and confirm nothing personal remains before relying on it. The CLI warns when you pass no `--redact` terms. Ingesting again with the same `--label` replaces the previous evidence.
 
 **Real run on the synthetic CV** (free tier, 20 evidence items): "message queues and retries" → the RabbitMQ bullet (distance 0.337); "Kubernetes and containers on GCP" → the GKE bullet (0.279); "loyalty program, coupons and points" → the loyalty app bullet (0.333); "serverless on AWS" → the AWS Lambda bullet (0.301). Full top-3 tables in [`../docs/PLAN.md`](../docs/PLAN.md).
+
+## Matching API (Day 4)
+
+Matches the requirements of a stored job against a candidate's CV evidence (needs the migrations applied, a job from `POST /jobs`, a candidate from `POST /profile/cv`, and a working `GEMINI_API_KEY`).
+
+| Request | Response |
+| --- | --- |
+| `POST /jobs/:jobId/match` body `{ "candidateId": "<uuid>" }` — computes the match and stores it | `201` with the result below |
+| `GET /jobs/:jobId/match?candidateId=<uuid>` — latest stored result, no LLM call, no side effects | `200` with the same shape, or `404` when no match is stored |
+| `PATCH /profile/:candidateId` body with any of `countryCode`, `authorizedCountries`, `utcOffsetMinutes` | `200 { candidateId, countryCode, authorizedCountries, utcOffsetMinutes }` |
+
+Result: `{ matchId, jobId, candidateId, flags: [{ code, severity, message, source }], requirements: [{ index, name, category, importance, minYears, verdict, rationale, citedEvidenceIds, evidence: [{ id, source, text, distance }] }], summary: { covered, partial, missing, scorePct, recommendation }, meta: { model, elapsedMs, downgradedUngrounded } }`. `evidence` holds the top 3 evidence items per requirement, closest first; `citedEvidenceIds` is the subset the verdict relies on. `scorePct` is 0–100 with one decimal (`null` without requirements); `recommendation` is `apply`, `apply_with_caveats` or `skip`.
+
+Errors: invalid uuid or body → `400`; unknown job or candidate → `404` (before any LLM call); Gemini failures → `{ statusCode, error: "llm_error", kind, message }` (`429` rate limited, `502` otherwise, including `invalid_output` when the model's judgment is unusable after the repair attempt); a failed match stores nothing.
+
+How it works (ADR-021, ADR-022, ADR-023):
+
+1. One retrieval query per requirement, all embedded in ONE `embed(..., { taskType: 'RETRIEVAL_QUERY' })` call; the top 3 evidence rows per requirement by exact cosine distance.
+2. ONE `generateJson` call judges every requirement (`covered`, `partial`, `missing`, rationale ≤ 300 characters, cited evidence ids). Requirements and evidence are delimited data in the prompt, never instructions.
+3. Code validates the answer: exactly one judgment per requirement, cited ids must belong to that requirement's retrieved evidence (others are dropped), and `covered` / `partial` without a valid citation becomes `missing` (`meta.downgradedUngrounded`).
+4. Flags and the score are deterministic code, not LLM output: covered 1, partial 0.5, missing 0; weights required 2, preferred 1; `skip` with any blocker, else `apply` from 75, `apply_with_caveats` from 50 or any warning, else `skip`.
+
+Flags (`src/matching/flags.ts`; each `source` quotes the job field that triggered it):
+
+| Code | Severity | When |
+| --- | --- | --- |
+| `us_only` | blocker | the job is US-only and the candidate neither lives in nor is authorized for the US |
+| `work_authorization` | blocker (warning if sponsorship is offered, or if the posting names no recognizable country) | the job requires work authorization in a country the candidate does not have |
+| `timezone_overlap` | warning from a 4-hour gap, info from 2 hours | the job's time zone text (`EST`, `UTC-5`, `Mexico City`, ...) versus the candidate's UTC offset; daylight saving time is approximated (ADR-022) |
+| `timezone_unparsed` | info | the job has a time zone text that cannot be read |
+| `candidate_profile_incomplete` | info | the job triggers a rule and the candidate has no country / authorized countries / UTC offset to answer it |
+
+### Candidate attributes
+
+Optional, validated, and used only by the flags. Send them with the CV or later:
+
+```bash
+# With the CV: profile = { countryCode, authorizedCountries, utcOffsetMinutes } (two-letter ISO codes; UTC-3 is -180)
+curl -X POST localhost:3001/profile/cv -H 'Content-Type: application/json' \
+  -d '{ "label": "me", "text": "...", "profile": { "countryCode": "AR", "authorizedCountries": ["AR"], "utcOffsetMinutes": -180 } }'
+# Later: only the given fields change; null (country, offset) or [] (authorized) clears
+curl -X PATCH localhost:3001/profile/<candidateId> -H 'Content-Type: application/json' \
+  -d '{ "authorizedCountries": ["AR", "US"] }'
+```
+
+`countryCode` / `authorizedCountries` entries: two letters, stored upper case; `utcOffsetMinutes`: integer from -720 to 840. Re-ingesting a label with `profile` updates those fields; without it they are kept. With the CLI: `--country AR --authorized AR [--authorized US] --utc-offset-minutes -180`.
+
+### Real run on the fixtures
+
+```bash
+# 1. The synthetic candidate with its attributes (Argentina, authorized for AR, UTC-3)
+npm run ingest:cv -- test/fixtures/cv/synthetic-cv.txt --label synthetic-alex \
+  --redact "Alex Example" --redact "Calle Ficticia 4321" --redact "LIC-0000-FAKE-99" \
+  --country AR --authorized AR --utc-offset-minutes -180
+# 2. Real extraction + real match for the 5 synthetic job fixtures
+npm run match:fixtures                                   # all fixtures
+npm run match:fixtures -- us-only-node-fintech --details # one fixture, with per-requirement lines
+```
+
+Makes real Gemini calls (free tier): 3 per fixture (extraction, one batch of query embeddings, one judgment); synthetic data only. Prints one row per fixture (flags, `covered/partial/missing`, `scorePct`, recommendation) and checks the documented expectations (`src/matching/fixture-checks.ts`): the `us-*` fixtures must raise a `us_only` or `work_authorization` blocker and `skip`; the `latam-*` fixtures no blocker; `backend-node-est-hours` a `timezone_overlap` flag. It exits non-zero on a mismatch or a failed call. Options: `--candidate <label-or-id>` (default `synthetic-alex`), `--keep` (keep the created jobs and matches; by default they are deleted at the end), `--details`.
 
 ## Gemini smoke test
 
@@ -202,7 +263,7 @@ npm run lint
 npm run build
 ```
 
-The e2e tests set their own environment values (local dev `DATABASE_URL`, dummy `GEMINI_API_KEY`) and replace the LLM with a fake, so they do not read your `.env` and make no network call.
+The e2e tests (including `test/matching.e2e-spec.ts`: ingest with attributes, match, flags, stored reads, 404/400, cascades) set their own environment values (local dev `DATABASE_URL`, dummy `GEMINI_API_KEY`) and replace the LLM with a fake, so they do not read your `.env` and make no network call.
 
 ## Related
 

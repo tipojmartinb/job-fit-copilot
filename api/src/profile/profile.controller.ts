@@ -7,6 +7,7 @@ import {
   Inject,
   Param,
   ParseUUIDPipe,
+  Patch,
   Post,
   StandardSchemaValidationPipe,
   UseFilters,
@@ -14,6 +15,11 @@ import {
 } from '@nestjs/common';
 import { z } from 'zod';
 import { LlmErrorFilter } from '../llm/llm-error.filter.js';
+import {
+  profileAttributesSchema,
+  updateProfileBodySchema,
+  type ProfileAttributesInput,
+} from './profile-attributes.js';
 import {
   MAX_CV_CHARS,
   MIN_CV_CHARS,
@@ -28,6 +34,7 @@ export const ingestCvBodySchema = z.object({
   label: z.string().trim().min(1).max(80),
   text: z.string().trim().min(MIN_CV_CHARS).max(MAX_CV_CHARS),
   redactTerms: z.array(z.string().trim().min(1).max(200)).max(20).default([]),
+  profile: profileAttributesSchema.optional(),
 });
 export type IngestCvBody = z.infer<typeof ingestCvBodySchema>;
 
@@ -62,6 +69,14 @@ export class ProfileController {
     @Body({ schema: searchBodySchema }) body: SearchBody,
   ) {
     return this.profile.search(candidateId, body.query, body.limit);
+  }
+
+  @Patch(':candidateId')
+  updateProfile(
+    @Param('candidateId', new ParseUUIDPipe()) candidateId: string,
+    @Body({ schema: updateProfileBodySchema }) body: ProfileAttributesInput,
+  ) {
+    return this.profile.updateProfile(candidateId, body);
   }
 
   @Delete(':candidateId')

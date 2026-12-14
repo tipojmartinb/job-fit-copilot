@@ -64,3 +64,71 @@ describe('parseIngestArgs', () => {
     },
   );
 });
+
+describe('parseIngestArgs candidate attributes', () => {
+  const base = ['cv.txt', '--label', 'me'];
+
+  it('reads --country, every --authorized and --utc-offset-minutes (negative values included)', () => {
+    expect(
+      parseIngestArgs([
+        ...base,
+        '--country',
+        'ar',
+        '--authorized',
+        'ar',
+        '--authorized',
+        'us',
+        '--utc-offset-minutes',
+        '-180',
+      ]),
+    ).toEqual({
+      ok: true,
+      file: 'cv.txt',
+      label: 'me',
+      redactTerms: [],
+      profile: {
+        countryCode: 'AR',
+        authorizedCountries: ['AR', 'US'],
+        utcOffsetMinutes: -180,
+      },
+    });
+  });
+
+  it('accepts the --option=value form and partial attributes', () => {
+    expect(
+      parseIngestArgs([...base, '--utc-offset-minutes=-180']),
+    ).toMatchObject({ ok: true, profile: { utcOffsetMinutes: -180 } });
+    expect(parseIngestArgs([...base, '--country', 'AR'])).toMatchObject({
+      ok: true,
+      profile: { countryCode: 'AR' },
+    });
+  });
+
+  it('has no profile when no attribute option is given', () => {
+    const result = parseIngestArgs(base);
+    expect(result).toMatchObject({ ok: true });
+    expect(result.ok && 'profile' in result).toBe(false);
+  });
+
+  it.each([
+    ['a 3-letter country', ['--country', 'ARG']],
+    ['a numeric country', ['--country', '12']],
+    ['an invalid authorized code', ['--authorized', 'X']],
+    ['a non-numeric offset', ['--utc-offset-minutes', 'abc']],
+    ['a fractional offset', ['--utc-offset-minutes', '1.5']],
+    ['an offset above UTC+14', ['--utc-offset-minutes', '900']],
+    ['an offset below UTC-12', ['--utc-offset-minutes', '-900']],
+    ['a blank offset', ['--utc-offset-minutes', ' ']],
+  ])('rejects %s with the usage text', (_label, extra) => {
+    const result = parseIngestArgs([...base, ...extra]);
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.message).toContain(USAGE);
+  });
+
+  it('mentions the attribute options in the usage text', () => {
+    expect(USAGE).toContain('--country');
+    expect(USAGE).toContain('--authorized');
+    expect(USAGE).toContain('--utc-offset-minutes');
+  });
+});

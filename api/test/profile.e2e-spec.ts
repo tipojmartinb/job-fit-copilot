@@ -53,7 +53,12 @@ describe('Profile API (e2e)', () => {
     },
   );
   const runLabel = `e2e-${randomUUID()}`;
-  const labels = [runLabel, `${runLabel}-other`, `${runLabel}-fail`];
+  const labels = [
+    runLabel,
+    `${runLabel}-other`,
+    `${runLabel}-fail`,
+    `${runLabel}-attrs`,
+  ];
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
@@ -347,6 +352,93 @@ describe('Profile API (e2e)', () => {
       .expect(404);
 
     expect(embed.mock.calls.length).toBe(calls);
+  });
+
+  it('stores candidate attributes on ingest, updates them on re-ingest and with PATCH', async () => {
+    const attrs = `${runLabel}-attrs`;
+    const read = async (id: string) =>
+      (
+        await dataSource.query(
+          'SELECT country_code, authorized_countries, utc_offset_minutes FROM candidates WHERE id = $1',
+          [id],
+        )
+      )[0] as object;
+
+    const first = await http()
+      .post('/profile/cv')
+      .send({
+        label: attrs,
+        text: SYNTHETIC_CV_TEXT,
+        redactTerms: SYNTHETIC_REDACT_TERMS,
+        profile: {
+          countryCode: 'ar',
+          authorizedCountries: ['ar', 'AR', 'us'],
+          utcOffsetMinutes: -180,
+        },
+      });
+    expect(first.status).toBe(201);
+    expect(Object.keys(first.body).sort()).toEqual([
+      'candidateId',
+      'chunks',
+      'redactions',
+    ]);
+    const id = first.body.candidateId as string;
+    expect(await read(id)).toEqual({
+      country_code: 'AR',
+      authorized_countries: ['AR', 'US'],
+      utc_offset_minutes: -180,
+    });
+
+    // Re-ingest without a profile leaves them alone; with one it updates only what is given.
+    await ingest(attrs).expect(201);
+    expect(await read(id)).toMatchObject({ country_code: 'AR' });
+    await http()
+      .post('/profile/cv')
+      .send({
+        label: attrs,
+        text: SYNTHETIC_CV_TEXT,
+        redactTerms: SYNTHETIC_REDACT_TERMS,
+        profile: { countryCode: 'UY' },
+      })
+      .expect(201);
+    expect(await read(id)).toEqual({
+      country_code: 'UY',
+      authorized_countries: ['AR', 'US'],
+      utc_offset_minutes: -180,
+    });
+
+    const patched = await http().patch(`/profile/${id}`).send({
+      countryCode: null,
+      authorizedCountries: [],
+      utcOffsetMinutes: 60,
+    });
+    expect(patched.status).toBe(200);
+    expect(patched.body).toEqual({
+      candidateId: id,
+      countryCode: null,
+      authorizedCountries: [],
+      utcOffsetMinutes: 60,
+    });
+    expect(await read(id)).toEqual({
+      country_code: null,
+      authorized_countries: [],
+      utc_offset_minutes: 60,
+    });
+
+    await http().patch(`/profile/${id}`).send({}).expect(400);
+    await http()
+      .patch(`/profile/${id}`)
+      .send({ countryCode: 'ARG' })
+      .expect(400);
+    await http()
+      .patch(`/profile/${UNKNOWN_ID}`)
+      .send({ countryCode: 'AR' })
+      .expect(404);
+    await http()
+      .patch('/profile/not-a-uuid')
+      .send({ countryCode: 'AR' })
+      .expect(400);
+    expect(await read(id)).toMatchObject({ utc_offset_minutes: 60 });
   });
 
   it('DELETE /profile/:id returns 204 and cascades to the evidence', async () => {

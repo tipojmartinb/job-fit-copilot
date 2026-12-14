@@ -17,12 +17,45 @@ describe('Candidate entity', () => {
     );
     const columns = columnsOf(Candidate);
 
-    expect(Object.keys(columns).sort()).toEqual(['createdAt', 'id', 'label']);
+    expect(Object.keys(columns).sort()).toEqual([
+      'authorizedCountries',
+      'countryCode',
+      'createdAt',
+      'id',
+      'label',
+      'utcOffsetMinutes',
+    ]);
     expect(columns.id).toMatchObject({ type: 'uuid', primary: true });
     expect(columns.label).toMatchObject({ type: 'text' });
     expect(columns.createdAt).toMatchObject({
       name: 'created_at',
       type: 'timestamptz',
+    });
+  });
+});
+
+describe('Candidate profile attributes', () => {
+  it('maps the nullable attribute columns of the migration', () => {
+    const columns = columnsOf(Candidate);
+
+    expect(columns.countryCode).toMatchObject({
+      name: 'country_code',
+      type: 'text',
+      nullable: true,
+    });
+    expect(columns.authorizedCountries).toMatchObject({
+      name: 'authorized_countries',
+      type: 'text',
+      array: true,
+      nullable: true,
+    });
+    expect(
+      (columns.authorizedCountries as { default: () => string }).default(),
+    ).toBe("'{}'");
+    expect(columns.utcOffsetMinutes).toMatchObject({
+      name: 'utc_offset_minutes',
+      type: 'int',
+      nullable: true,
     });
   });
 });

@@ -11,6 +11,11 @@ import { Candidate } from './candidate.entity.js';
 import { chunkCv } from './cv-chunker.js';
 import { EMBEDDING_DIMENSIONS, Evidence } from './evidence.entity.js';
 import { redact, type RedactionCounts } from './pii-redactor.js';
+import {
+  definedAttributes,
+  type CandidateProfile,
+  type ProfileAttributesInput,
+} from './profile-attributes.js';
 
 /** Accepted CV length, in characters, after trimming. */
 export const MIN_CV_CHARS = 200;
@@ -20,6 +25,8 @@ export interface IngestCvInput {
   label: string;
   text: string;
   redactTerms?: readonly string[];
+  /** Optional attributes for the flags; only the given ones are updated. */
+  profile?: ProfileAttributesInput;
 }
 
 export interface IngestCvResult {
@@ -42,6 +49,18 @@ export interface SearchResult extends EvidenceItem {
 
 /** pgvector text literal: `[0.1,0.2,...]`, cast with `::vector` in the SQL. */
 const toVectorLiteral = (vector: readonly number[]) => `[${vector.join(',')}]`;
+
+const toProfile = (
+  candidate: Pick<
+    Candidate,
+    'id' | 'countryCode' | 'authorizedCountries' | 'utcOffsetMinutes'
+  >,
+): CandidateProfile => ({
+  candidateId: candidate.id,
+  countryCode: candidate.countryCode,
+  authorizedCountries: candidate.authorizedCountries ?? [],
+  utcOffsetMinutes: candidate.utcOffsetMinutes,
+});
 
 @Injectable()
 export class ProfileService {
@@ -96,6 +115,10 @@ export class ProfileService {
       });
       const candidate =
         existing ?? (await manager.save(Candidate, { label: input.label }));
+      const attributes = definedAttributes(input.profile ?? {});
+      if (Object.keys(attributes).length > 0) {
+        await manager.update(Candidate, { id: candidate.id }, attributes);
+      }
       await manager.delete(Evidence, { candidateId: candidate.id });
       for (const [index, chunk] of chunks.entries()) {
         // clock_timestamp() (not now()) keeps rows in CV order by created_at.
@@ -143,22 +166,58 @@ export class ProfileService {
     const [vector] = await this.llm.embed([redact(query).text], {
       taskType: 'RETRIEVAL_QUERY',
     });
+    return { results: await this.searchByVector(candidateId, vector!, limit) };
+  }
+
+  /**
+   * The exact cosine scan itself, for callers that already hold the query
+   * vector (matching embeds all its queries in one call). Does not check that
+   * the candidate exists: an unknown id simply has no rows.
+   */
+  async searchByVector(
+    candidateId: string,
+    vector: readonly number[],
+    limit: number,
+  ): Promise<SearchResult[]> {
     const rows: SearchResult[] = await this.dataSource.query(
       `SELECT id, source, text, embedding <=> $1::vector AS distance
        FROM evidence
        WHERE candidate_id = $2
        ORDER BY embedding <=> $1::vector ASC, id ASC
        LIMIT $3`,
-      [toVectorLiteral(vector!), candidateId, limit],
+      [toVectorLiteral(vector), candidateId, limit],
     );
-    return {
-      results: rows.map(({ id, source, text, distance }) => ({
-        id,
-        source,
-        text,
-        distance: Number(distance),
-      })),
-    };
+    return rows.map(({ id, source, text, distance }) => ({
+      id,
+      source,
+      text,
+      distance: Number(distance),
+    }));
+  }
+
+  /** The attributes the flags use; 404 for an unknown candidate. */
+  async getProfile(candidateId: string): Promise<CandidateProfile> {
+    return toProfile(await this.requireCandidateRow(candidateId));
+  }
+
+  /** Updates only the given attributes (null / [] clear); 404 if unknown. */
+  async updateProfile(
+    candidateId: string,
+    input: ProfileAttributesInput,
+  ): Promise<CandidateProfile> {
+    const candidate = await this.requireCandidateRow(candidateId);
+    const attributes = definedAttributes(input);
+    if (Object.keys(attributes).length === 0) return toProfile(candidate);
+    await this.dataSource
+      .getRepository(Candidate)
+      .update({ id: candidateId }, attributes);
+    return toProfile({
+      id: candidate.id,
+      countryCode: candidate.countryCode,
+      authorizedCountries: candidate.authorizedCountries,
+      utcOffsetMinutes: candidate.utcOffsetMinutes,
+      ...attributes,
+    });
   }
 
   /** Deletes a candidate; its evidence goes with it (ON DELETE CASCADE). */
@@ -169,6 +228,16 @@ export class ProfileService {
     if (result.affected === 0) {
       throw new NotFoundException(`Candidate ${candidateId} not found`);
     }
+  }
+
+  private async requireCandidateRow(candidateId: string): Promise<Candidate> {
+    const candidate = await this.dataSource
+      .getRepository(Candidate)
+      .findOneBy({ id: candidateId });
+    if (candidate === null) {
+      throw new NotFoundException(`Candidate ${candidateId} not found`);
+    }
+    return candidate;
   }
 
   private async requireCandidate(candidateId: string): Promise<void> {

@@ -11,6 +11,7 @@ import { parseIngestArgs } from './ingest-cv.args.js';
 
 /**
  * Usage: npm run ingest:cv -- <path-to-text-file> --label <label> [--redact "term" ...]
+ *   [--country <ISO2>] [--authorized <ISO2> ...] [--utc-offset-minutes <n>]
  *
  * Ingests a plain-text CV through ProfileService: redaction, chunking,
  * embeddings and storage. Prints only the candidate id, the chunk count and
@@ -53,6 +54,7 @@ async function main(): Promise<number> {
       label: args.label,
       text,
       redactTerms: args.redactTerms,
+      profile: args.profile,
     });
     console.log(`candidateId: ${result.candidateId}`);
     console.log(`chunks: ${result.chunks}`);

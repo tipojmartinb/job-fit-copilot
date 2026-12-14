@@ -7,7 +7,7 @@ Scope: a working MVP in one week, at roughly 1.5–2 hours per day. Anything not
 - [x] **Day 1** — Docker Compose (Postgres + pgvector, `docker-compose.yml` at the repository root), NestJS scaffold in `api/`, health endpoint, first Gemini call.
 - [x] **Day 2** — Job requirement extraction with schema validation, retries, error handling (`POST /jobs`, `GET /jobs/:id`, `jobs` table via migration, grounding check, 5 synthetic fixtures; ADR-016 to ADR-018).
 - [x] **Day 3** — CV ingestion (PII redaction), evidence embeddings in pgvector (`POST /profile/cv`, `GET /profile/:id/evidence`, `POST /profile/:id/search`, `DELETE /profile/:id`, `npm run ingest:cv`, `candidates` and `evidence` tables; ADR-019, ADR-020).
-- [ ] **Day 4** — Matching (vector search + LLM judgment with citations) and flags.
+- [x] **Day 4** — Matching (vector search + LLM judgment with citations) and flags (`POST /jobs/:jobId/match`, `GET /jobs/:jobId/match?candidateId=`, `PATCH /profile/:candidateId`, `matches` table, deterministic flags and score, `npm run match:fixtures`; ADR-021 to ADR-023).
 - [ ] **Day 5** — Minimal Next.js UI in `web/`.
 - [ ] **Day 6** — Evals with real postings + tests.
 - [ ] **Day 7** — README/AGENTS polish, publish readiness (push/publish is the author's decision).
@@ -22,7 +22,7 @@ flowchart LR
     Api -->|embeddings| Gemini
 ```
 
-NestJS modules: `LlmModule` (Gemini client, schema-validated output with bounded retries; implemented), `JobsModule` (requirement extraction and storage; implemented on Day 2), `ProfileModule` (CV ingestion and evidence search; implemented on Day 3), `MatchModule` (planned).
+NestJS modules: `LlmModule` (Gemini client, schema-validated output with bounded retries; implemented), `JobsModule` (requirement extraction and storage; implemented on Day 2), `ProfileModule` (CV ingestion and evidence search; implemented on Day 3), `MatchingModule` (retrieval, one batched LLM judgment, deterministic flags and score; implemented on Day 4).
 
 ## Draft API
 
@@ -32,7 +32,9 @@ This is a draft; it will be refined while building.
 | --- | --- | --- |
 | `POST` | `/jobs` | Day 2, implemented. Body `{ text }` (trimmed, 200–20000 chars). Extracts requirements as validated JSON and stores the job. `201 { id, requirements, meta: { model, droppedUngrounded, elapsedMs } }`; `400` invalid body; LLM failures: `429` rate limited, `502` unavailable / invalid output. |
 | `GET` | `/jobs/:id` | Day 2, implemented. `200 { id, requirements, model, createdAt }`, `404` unknown id, `400` invalid uuid. |
-| `GET` | `/jobs/:id/match` | Match requirements to CV evidence; return verdicts (covered / partial / missing) with cited evidence and flags. |
+| `POST` | `/jobs/:jobId/match` | Day 4, implemented. Body `{ candidateId }` (uuid). Embeds one query per requirement (one call), fetches the top 3 evidence rows each, makes ONE LLM judgment call, validates citations, computes flags, score and recommendation, stores the result and answers `201 { matchId, jobId, candidateId, flags, requirements, summary, meta }`; `400` invalid ids/body, `404` unknown job or candidate, `429`/`502` LLM failures. Replaces the original `GET /jobs/:id/match` (ADR-023). |
+| `GET` | `/jobs/:jobId/match?candidateId=` | Day 4, implemented. Latest stored result (same shape); `404` when none is stored or the job/candidate is unknown; `400` invalid uuid. No LLM call, no side effects. |
+| `PATCH` | `/profile/:candidateId` | Day 4, implemented. Body with any of `countryCode`, `authorizedCountries`, `utcOffsetMinutes` (null / `[]` clear); `200 { candidateId, countryCode, authorizedCountries, utcOffsetMinutes }`. `POST /profile/cv` also accepts them in `profile`. |
 | `POST` | `/profile/cv` | Day 3, implemented. Body `{ label (1–80), text (200–30000 chars), redactTerms? (≤ 20 terms of 1–200) }`. Redacts PII, splits into evidence items, embeds (`RETRIEVAL_DOCUMENT`) and stores them in one transaction; the same `label` replaces its evidence. `201 { candidateId, chunks, redactions }` (counts only). |
 | `GET` | `/profile/:candidateId/evidence` | Day 3, implemented. `200 { count, evidence: [{ id, source, text }] }` in CV order, no vectors; `404` unknown, `400` invalid uuid. |
 | `POST` | `/profile/:candidateId/search` | Day 3, implemented. Body `{ query (1–500), limit? (1–10, default 3) }`. `200 { results: [{ id, source, text, distance }] }` ordered by cosine distance ascending (exact scan, `RETRIEVAL_QUERY`). |
@@ -41,12 +43,12 @@ This is a draft; it will be refined while building.
 
 ## Draft data model
 
-Partly implemented (Days 2–3); `matches` is finalized on Day 4.
+Implemented on Days 2–4.
 
 - `jobs` (implemented, migration `CreateJobsTable1797005115112`) — `id uuid` primary key (`gen_random_uuid()`), `raw_text text`, `requirements jsonb` (the whole validated extraction), `model text`, `created_at timestamptz` (default `now()`). Requirements live inside the jsonb column; there is no separate `requirements` table (decision: the extraction is read and written as one unit; matching on Day 4 iterates the array).
-- `candidates` (implemented, migration `CreateCandidatesAndEvidence`) — `id uuid` primary key (`gen_random_uuid()`), `label text` (free-form name chosen by the caller; re-ingesting a label replaces its evidence), `created_at timestamptz`.
+- `candidates` (implemented, migrations `CreateCandidatesAndEvidence` and `AddCandidateProfileAttributes`) — `id uuid` primary key (`gen_random_uuid()`), `label text` (free-form name chosen by the caller; re-ingesting a label replaces its evidence), `created_at timestamptz`, and three nullable attributes for the flags: `country_code text` (ISO-3166 alpha-2), `authorized_countries text[]` (default `{}`), `utc_offset_minutes int`.
 - `evidence` (implemented, same migration) — `id uuid` primary key, `candidate_id uuid NOT NULL` → `candidates(id)` `ON DELETE CASCADE` (btree index), `source text` (section plus entry header, for example `Experience — Company | Role | Jan 2021 – Mar 2025`), `text text` (PII redacted), `embedding vector(3072) NOT NULL`, `created_at timestamptz` (`clock_timestamp()`, keeps CV order). No vector index: exact cosine scan (ADR-019).
-- `matches` — id, requirement id, verdict (covered / partial / missing), cited evidence ids, rationale, created at.
+- `matches` (implemented, migration `CreateMatchesTable`) — `id uuid` primary key, `job_id` → `jobs(id)` and `candidate_id` → `candidates(id)`, both `ON DELETE CASCADE`, `result jsonb` (flags, per-requirement verdicts with rationale, cited ids and retrieved evidence, summary, meta), `created_at timestamptz`, index on `(job_id, candidate_id, created_at DESC)`. The original per-requirement table was dropped: a match is read and written as one document, like the job's requirements.
 
 The vector dimension is set by the Gemini embedding model. Verified on Day 1 with the free-tier key (`npm run smoke:gemini`): `gemini-embedding-001` returns **3072**-dimensional vectors by default, so the column is `vector(3072)`. Decisions taken in the Day 3 migration (ADR-019):
 
@@ -68,6 +70,22 @@ Real run (free tier, `gemini-embedding-001`, the synthetic CV `api/test/fixtures
 | serverless on AWS | 0.301 Fabrikam — AWS Lambda image processing | 0.362 Fabrikam — Terraform / CloudFormation | 0.367 Skills — infrastructure line |
 
 The top result is the expected item for all four queries. The distances are close together (0.28–0.42) because the CV is small and every item is about software; Day 4 should rank by relative order and a margin, not by an absolute cut-off.
+
+### Matching (Day 4)
+
+Pipeline (`api/src/matching/`): `MatchingService.match(jobId, candidateId)` loads the job and the candidate (404 before any LLM call) → `computeFlags()` (pure, no LLM: `us_only`, `work_authorization`, `timezone_overlap`, `timezone_unparsed`, `candidate_profile_incomplete`; ADR-022) → one query per requirement embedded in ONE `RETRIEVAL_QUERY` call → exact cosine top 3 evidence per requirement → ONE `generateJson` call judging all requirements (data blocks delimited with random markers) → code checks the answer (one judgment per index, cited ids must belong to that requirement's retrieved evidence, ungrounded `covered`/`partial` becomes `missing`; ADR-021) → deterministic score (covered 1, partial 0.5, missing 0; required 2, preferred 1) and recommendation (`skip` with a blocker, `apply` from 75, `apply_with_caveats` from 50 or with a warning) → stored in `matches` (ADR-023).
+
+Real run (free tier, synthetic CV `synthetic-alex`: Argentina, authorized AR, UTC-3, and the 5 synthetic job fixtures; `npm run match:fixtures`, extraction and match both real). Run with `GEMINI_MODEL=gemini-3.5-flash-lite` because the configured `gemini-3.5-flash` kept answering 429/503 for hours (ADR-014); all 5 rows come from that one run:
+
+| Fixture | Flags | covered / partial / missing | scorePct | Recommendation | Expectation |
+| --- | --- | --- | --- | --- | --- |
+| `backend-node-est-hours` | `timezone_overlap` (info) | 6 / 1 / 1 | 80 | `apply` | OK (UTC-3 vs EST is a 2-hour gap) |
+| `latam-ai-agents-builder` | none | 2 / 1 / 3 | 45.5 | `skip` | OK (no blocker) |
+| `latam-fullstack-react-go` | `timezone_unparsed` (info) | 4 / 0 / 2 | 60 | `apply_with_caveats` | OK (no blocker) |
+| `us-employees-node-typescript` | `us_only` (blocker) | 4 / 0 / 1 | 80 | `skip` | OK |
+| `us-only-node-fintech` | `us_only`, `work_authorization` (blockers) | 6 / 0 / 1 | 91.7 | `skip` | OK |
+
+With the configured `gemini-3.5-flash`, two fixtures went through in separate runs: `us-employees-node-typescript` (`us_only`, 5 / 1 / 0, 91.7, `skip`) and `us-only-node-fintech` (both blockers, 5 / 1 / 1, 78.6, `skip`); the other three hit 429/503. Observations: the flags are stable but the LLM verdicts are not: the same fixture gave a different split on another run or model (extraction and judgment both vary), so the scores are indicative and the Day 6 evals must compare flags and citations rather than exact counts. `latam-ai-agents-builder` scores 45.5 because the candidate has no Go, English or evaluation-suite evidence; `latam-fullstack-react-go` has a free-text time zone ("overlapping local afternoons") that the table cannot read, reported honestly as `timezone_unparsed`. No judgment was downgraded for ungrounded citations (`downgradedUngrounded` 0 in all runs).
 
 ### Extraction schema (Day 2)
 

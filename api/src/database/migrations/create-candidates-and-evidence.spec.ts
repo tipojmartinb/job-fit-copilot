@@ -18,8 +18,9 @@ async function run(direction: 'up' | 'down'): Promise<string[]> {
 describe('CreateCandidatesAndEvidence migration', () => {
   it('is registered after the jobs migration', () => {
     expect(migrations).toContain(CreateCandidatesAndEvidence1797200000000);
+    // Later migrations (candidate attributes, matches) follow it.
     expect(migrations.indexOf(CreateCandidatesAndEvidence1797200000000)).toBe(
-      migrations.length - 1,
+      1,
     );
   });
 

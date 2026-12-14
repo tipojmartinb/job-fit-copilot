@@ -9,6 +9,16 @@
       "key": "baseUrl",
       "value": "http://localhost:3001",
       "type": "string"
+    },
+    {
+      "key": "jobId",
+      "value": "00000000-0000-0000-0000-000000000000",
+      "type": "string"
+    },
+    {
+      "key": "candidateId",
+      "value": "00000000-0000-0000-0000-000000000000",
+      "type": "string"
     }
   ],
   "item": [
@@ -109,6 +119,128 @@
           }
         },
         "description": "Embeds 1-8 texts (each 1-2000 characters). Expect 200 { model, count, dimension, preview } where preview is only the first 5 numbers of the first vector. Do not send personal data (free tier)."
+      }
+    },
+    {
+      "name": "POST profile cv (with attributes)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/profile/cv",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "profile",
+            "cv"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"label\": \"me\",\n  \"text\": \"Paste at least 200 characters of CV text here (synthetic or your own: it is redacted before it is embedded).\",\n  \"redactTerms\": [\n    \"Your Full Name\"\n  ],\n  \"profile\": {\n    \"countryCode\": \"AR\",\n    \"authorizedCountries\": [\n      \"AR\"\n    ],\n    \"utcOffsetMinutes\": -180\n  }\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "description": "Ingests a CV (200-30000 chars) and optionally sets the candidate attributes used by the flags: countryCode and authorizedCountries are two-letter ISO codes, utcOffsetMinutes is -720..840 (UTC-3 is -180). Expect 201 { candidateId, chunks, redactions } (counts only). Copy candidateId into the collection variable. Free tier: Google may use what you send; redact personal data."
+      }
+    },
+    {
+      "name": "PATCH profile attributes",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/profile/{{candidateId}}",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "profile",
+            "{{candidateId}}"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"countryCode\": \"AR\",\n  \"authorizedCountries\": [\n    \"AR\",\n    \"US\"\n  ],\n  \"utcOffsetMinutes\": -180\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "description": "Updates only the given attributes (null for countryCode/utcOffsetMinutes or [] for authorizedCountries clears them); at least one field is required. Expect 200 { candidateId, countryCode, authorizedCountries, utcOffsetMinutes }, 400 invalid, 404 unknown candidate."
+      }
+    },
+    {
+      "name": "POST match (compute and store)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/jobs/{{jobId}}/match",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "jobs",
+            "{{jobId}}",
+            "match"
+          ]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"candidateId\": \"{{candidateId}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "description": "Computes the match of a stored job (jobId from POST /jobs) against a candidate and stores it: one embedding call and one LLM judgment call. Expect 201 { matchId, jobId, candidateId, flags, requirements: [{ index, name, category, importance, minYears, verdict, rationale, citedEvidenceIds, evidence }], summary: { covered, partial, missing, scorePct, recommendation }, meta }. 400 invalid ids, 404 unknown job or candidate, 429 rate limited, 502 provider problem or unusable judgment. Every call spends free-tier quota and stores a new row."
+      }
+    },
+    {
+      "name": "GET match (latest stored)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/jobs/{{jobId}}/match?candidateId={{candidateId}}",
+          "host": [
+            "{{baseUrl}}"
+          ],
+          "path": [
+            "jobs",
+            "{{jobId}}",
+            "match"
+          ],
+          "query": [
+            {
+              "key": "candidateId",
+              "value": "{{candidateId}}"
+            }
+          ]
+        },
+        "description": "Latest stored match of the job for the candidate. Expect 200 with the same shape as POST match, or 404 when none is stored (or unknown job/candidate). Makes no LLM call and has no side effects. 400 for a missing or invalid candidateId or job id."
       }
     }
   ]

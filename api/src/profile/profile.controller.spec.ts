@@ -16,6 +16,7 @@ describe('ProfileController', () => {
     listEvidence: vi.fn(),
     search: vi.fn(),
     remove: vi.fn(),
+    updateProfile: vi.fn(),
   };
 
   beforeAll(async () => {
@@ -285,6 +286,122 @@ describe('ProfileController', () => {
 
       await http().delete(`/profile/${ID}`).expect(404);
       await http().delete('/profile/not-a-uuid').expect(400);
+    });
+  });
+
+  describe('candidate attributes', () => {
+    const profileBody = {
+      countryCode: 'ar',
+      authorizedCountries: ['ar', ' US ', 'AR'],
+      utcOffsetMinutes: -180,
+    };
+    const normalized = {
+      countryCode: 'AR',
+      authorizedCountries: ['AR', 'US'],
+      utcOffsetMinutes: -180,
+    };
+
+    it('POST /profile/cv passes a normalized profile to the service', async () => {
+      profile.ingestCv.mockResolvedValue({ candidateId: ID });
+
+      await http()
+        .post('/profile/cv')
+        .send({ label: 'me', text: CV, profile: profileBody })
+        .expect(201);
+
+      expect(profile.ingestCv).toHaveBeenCalledWith(
+        expect.objectContaining({ profile: normalized }),
+      );
+    });
+
+    it('POST /profile/cv accepts nulls to clear and partial profiles', async () => {
+      profile.ingestCv.mockResolvedValue({ candidateId: ID });
+
+      await http()
+        .post('/profile/cv')
+        .send({ label: 'me', text: CV, profile: { countryCode: null } })
+        .expect(201);
+
+      expect(profile.ingestCv).toHaveBeenCalledWith(
+        expect.objectContaining({ profile: { countryCode: null } }),
+      );
+    });
+
+    it.each([
+      ['a 3-letter country code', { countryCode: 'ARG' }],
+      ['a numeric country code', { countryCode: '12' }],
+      ['a non-string country code', { countryCode: 5 }],
+      ['an invalid authorized code', { authorizedCountries: ['AR', 'X'] }],
+      [
+        'too many authorized countries',
+        { authorizedCountries: Array.from({ length: 31 }, () => 'AR') },
+      ],
+      [
+        'authorized countries that are not a list',
+        { authorizedCountries: 'AR' },
+      ],
+      ['a fractional offset', { utcOffsetMinutes: -180.5 }],
+      ['an offset below UTC-12', { utcOffsetMinutes: -721 }],
+      ['an offset above UTC+14', { utcOffsetMinutes: 841 }],
+      ['an offset as a string', { utcOffsetMinutes: '-180' }],
+    ])('POST /profile/cv rejects %s with 400', async (_name, profileInput) => {
+      const res = await http()
+        .post('/profile/cv')
+        .send({ label: 'me', text: CV, profile: profileInput });
+
+      expect(res.status).toBe(400);
+      expect(profile.ingestCv).not.toHaveBeenCalled();
+    });
+
+    it('PATCH /profile/:id updates the attributes and returns the profile', async () => {
+      const updated = { candidateId: ID, ...normalized };
+      profile.updateProfile.mockResolvedValue(updated);
+
+      const res = await http().patch(`/profile/${ID}`).send(profileBody);
+
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual(updated);
+      expect(profile.updateProfile).toHaveBeenCalledWith(ID, normalized);
+    });
+
+    it('PATCH /profile/:id accepts one attribute and nulls', async () => {
+      profile.updateProfile.mockResolvedValue({});
+
+      await http()
+        .patch(`/profile/${ID}`)
+        .send({ utcOffsetMinutes: null })
+        .expect(200);
+
+      expect(profile.updateProfile).toHaveBeenCalledWith(ID, {
+        utcOffsetMinutes: null,
+      });
+    });
+
+    it('PATCH /profile/:id maps an unknown candidate to 404', async () => {
+      profile.updateProfile.mockRejectedValue(new NotFoundException('nope'));
+
+      await http()
+        .patch(`/profile/${ID}`)
+        .send({ countryCode: 'AR' })
+        .expect(404);
+    });
+
+    it('PATCH /profile/:id rejects an invalid uuid, an empty body and invalid values with 400', async () => {
+      await http()
+        .patch('/profile/not-a-uuid')
+        .send({ countryCode: 'AR' })
+        .expect(400);
+      await http().patch(`/profile/${ID}`).send({}).expect(400);
+      await http()
+        .patch(`/profile/${ID}`)
+        .send({ countryCode: 'ARG' })
+        .expect(400);
+      await http()
+        .patch(`/profile/${ID}`)
+        .send({ utcOffsetMinutes: 9999 })
+        .expect(400);
+
+      expect(profile.updateProfile).not.toHaveBeenCalled();
     });
   });
 });

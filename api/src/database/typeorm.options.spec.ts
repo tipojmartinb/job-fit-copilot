@@ -1,5 +1,6 @@
 import { buildTypeOrmOptions } from './typeorm.options.js';
 import { Job } from '../jobs/job.entity.js';
+import { Match } from '../matching/match.entity.js';
 import { Candidate } from '../profile/candidate.entity.js';
 import { Evidence } from '../profile/evidence.entity.js';
 import { migrations } from './migrations/index.js';
@@ -32,7 +33,7 @@ describe('buildTypeOrmOptions', () => {
   it('lists the entities explicitly', () => {
     const { entities } = buildTypeOrmOptions(URL, false);
     expect(entities).toEqual(
-      expect.arrayContaining([Job, Candidate, Evidence]),
+      expect.arrayContaining([Job, Candidate, Evidence, Match]),
     );
   });
 });

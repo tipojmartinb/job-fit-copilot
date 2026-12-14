@@ -10,6 +10,6 @@ import { JobsService } from './jobs.service.js';
   imports: [TypeOrmModule.forFeature([Job]), LlmModule],
   controllers: [JobsController],
   providers: [JobExtractionService, JobsService],
-  exports: [JobExtractionService],
+  exports: [JobExtractionService, JobsService],
 })
 export class JobsModule {}
