@@ -1,5 +1,7 @@
 import { buildTypeOrmOptions } from './typeorm.options.js';
 import { Job } from '../jobs/job.entity.js';
+import { Candidate } from '../profile/candidate.entity.js';
+import { Evidence } from '../profile/evidence.entity.js';
 import { migrations } from './migrations/index.js';
 
 const URL = 'postgres://jfc:jfc@localhost:5432/jfc';
@@ -28,6 +30,9 @@ describe('buildTypeOrmOptions', () => {
   });
 
   it('lists the entities explicitly', () => {
-    expect(buildTypeOrmOptions(URL, false).entities).toContain(Job);
+    const { entities } = buildTypeOrmOptions(URL, false);
+    expect(entities).toEqual(
+      expect.arrayContaining([Job, Candidate, Evidence]),
+    );
   });
 });

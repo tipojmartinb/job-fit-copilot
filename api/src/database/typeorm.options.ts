@@ -1,5 +1,7 @@
 import type { DataSourceOptions } from 'typeorm';
 import { Job } from '../jobs/job.entity.js';
+import { Candidate } from '../profile/candidate.entity.js';
+import { Evidence } from '../profile/evidence.entity.js';
 import { migrations } from './migrations/index.js';
 
 /**
@@ -19,7 +21,7 @@ export function buildTypeOrmOptions(
     // extension is installed on connect.
     uuidExtension: 'pgcrypto',
     installExtensions: false,
-    entities: [Job],
+    entities: [Job, Candidate, Evidence],
     migrations,
     migrationsRun: runMigrationsOnStart,
   } satisfies DataSourceOptions;

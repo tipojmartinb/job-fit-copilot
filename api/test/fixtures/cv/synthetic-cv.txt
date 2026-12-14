@@ -1,0 +1,48 @@
+ALEX EXAMPLE
+Senior Backend Engineer
+alex.example@example.com | +54 9 11 5555-0142 | (011) 5555-0199
+Calle Ficticia 4321, Springfield, Exampleland
+https://www.linkedin.com/in/alex-example-fake | github.com/alex-example-fake
+Driver license: LIC-0000-FAKE-99
+
+SUMMARY
+Backend engineer with 12+ years of experience building distributed systems, APIs and mobile products. Strong background in messaging, cloud infrastructure and developer tooling. Comfortable leading small teams and working with remote, cross-timezone colleagues.
+
+EXPERIENCE
+
+Northwind Logistics (Fictional Inc.) | Senior Backend Engineer | Jan 2021 – Mar 2025
+- Designed an event-driven order pipeline on RabbitMQ with dead-letter queues, exponential retries and idempotent consumers, processing about 2 million messages per day.
+- Ran Kubernetes clusters in GCP (GKE) with Helm charts, autoscaling and blue/green releases; cut deployment time from 40 to 8 minutes.
+- Introduced OpenTelemetry tracing and Grafana dashboards across 14 services.
+
+Contoso Retail (Fictional Inc.) | Full Stack Developer | Feb 2018 – Dec 2020
+- Built the loyalty program mobile app (React Native): points accrual, coupons, digital stamps and tiered rewards for 300k members.
+- Developed the coupon redemption API with Node.js and PostgreSQL, including fraud checks and rate limiting.
+- Built admin dashboards in React with TypeScript and Redux.
+
+Fabrikam Cloud Services (Fictional Inc.) | Cloud Developer | Mar 2016 – Jan 2018
+- Implemented serverless image processing with AWS Lambda, S3 and SQS, scaling to thousands of concurrent executions.
+- Automated infrastructure with Terraform and CloudFormation; managed IAM roles and least-privilege policies.
+
+Tailspin Banking (Fictional Inc.) | Java Developer | Jun 2012 – Feb 2016
+- Maintained core banking services in Java 8 and Spring Boot with Hibernate and Oracle; wrote JUnit and Mockito test suites.
+- Migrated a monolithic batch system to Spring microservices.
+
+Adventure Works Studio (Fictional Inc.) | Junior Developer | Jan 2010 – May 2012
+- Built PHP and jQuery websites for small businesses.
+
+Litware Freelance | Independent Consultant | 2008 – 2010
+- Delivered websites and small inventory tools for local shops using Python and Django.
+
+EDUCATION
+Example University | BSc in Computer Science | 2003 – 2008
+
+SKILLS
+Languages: TypeScript, JavaScript, Java, Python, SQL
+Frameworks: NestJS, Spring Boot, React, React Native, Node.js 22.6
+Infrastructure: Kubernetes, Docker, Terraform, AWS, GCP
+Messaging: RabbitMQ, SQS, Kafka basics
+
+COURSES
+- Advanced Kubernetes Operations, Example Academy, 2022
+- Distributed Systems Design, Example Academy, 2020

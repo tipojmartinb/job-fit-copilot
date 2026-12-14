@@ -15,14 +15,14 @@ NestJS, TypeScript (strict), TypeORM (raw SQL for vector operations), Postgres +
 
 ## Status
 
-**Day 2 — complete.** Day 1: NestJS 12 scaffold, environment validation (Zod, fail fast), TypeORM connection to Postgres, `GET /health` (Terminus, database ping), `LlmModule` (Gemini text generation and embeddings behind dependency injection, typed `LlmError`) and a smoke test against the real API. Day 2: schema-validated structured output (`LlmService.generateJson` with bounded retries and one repair attempt), job requirement extraction (`JobsModule`: `POST /jobs`, `GET /jobs/:id`), the `jobs` table through TypeORM migrations, a grounding check on verbatim quotes, and 5 synthetic fixtures with a real-run script. CV ingestion and matching (`/profile/*`, `/jobs/:id/match`) are planned.
+**Day 3 — complete.** Day 1: NestJS 12 scaffold, environment validation (Zod, fail fast), TypeORM connection to Postgres, `GET /health` (Terminus, database ping), `LlmModule` (Gemini text generation and embeddings behind dependency injection, typed `LlmError`) and a smoke test against the real API. Day 2: schema-validated structured output (`LlmService.generateJson` with bounded retries and one repair attempt), job requirement extraction (`JobsModule`: `POST /jobs`, `GET /jobs/:id`), the `jobs` table through TypeORM migrations, a grounding check on verbatim quotes, and 5 synthetic fixtures with a real-run script. Day 3: CV ingestion (`ProfileModule`): PII redaction (ADR-020), chunking into self-contained evidence items, embeddings with task types, `candidates` and `evidence` tables with `vector(3072)` and exact cosine search (ADR-019), `/profile/*` endpoints and the `npm run ingest:cv` CLI, verified with the real free-tier Gemini on a synthetic CV. Matching (`/jobs/:id/match`) is planned.
 
 ## Planned API (draft)
 
 - `POST /jobs` — submit a posting, extract requirements (implemented, see [Jobs API](#jobs-api-day-2)).
 - `GET /jobs/:id` — job with its requirements (implemented).
 - `GET /jobs/:id/match` — verdicts with cited evidence, and flags.
-- `POST /profile/cv` (or equivalent) — ingest the CV.
+- `POST /profile/cv`, `GET /profile/:id/evidence`, `POST /profile/:id/search`, `DELETE /profile/:id` — CV ingestion and evidence search (implemented, see [CV ingestion API](#cv-ingestion-api-day-3)).
 - `GET /health` — health check (implemented): Terminus standard response with a database ping.
 - `POST /llm/generate`, `POST /llm/embed`, `GET /llm/models` — dev-only LLM playground (implemented), see [Trying the LLM from Postman/curl](#trying-the-llm-from-postmancurl).
 
@@ -105,6 +105,51 @@ npm run extract:fixtures -- us-only-node-fintech   # only the named fixtures
 ```
 
 Runs the real extraction (no database) over the synthetic postings in `test/fixtures/jobs/` and prints one row per fixture (`usOnly`, work authorization, work model, employment type, minimum years, number of requirements, dropped requirements, match with `<name>.expected.json`). It exits non-zero if any expected key fact does not match or a call fails, and lists the mismatches. The `.expected.json` files hold only the key facts (dotted field paths, allowed values, expected requirements) and are meant to be reused as ground truth for the Day 6 evals. The postings are synthetic ("Company A", ...), not real text.
+
+## CV ingestion API (Day 3)
+
+`POST /profile/cv` takes the plain text of a CV, **redacts personal data**, splits it into evidence items, embeds them with Gemini and stores them in Postgres (needs the migrations applied and a working `GEMINI_API_KEY`).
+
+| Request | Response |
+| --- | --- |
+| `POST /profile/cv` body `{ "label": "me", "text": "...", "redactTerms": ["Ann Doe", "Main Street 12"] }` — `label` 1–80 chars, `text` 200–30000 chars (trimmed), `redactTerms` optional, up to 20 terms of 1–200 chars | `201 { candidateId, chunks, redactions: { email, phone, url, term } }` — counts only, never the redacted values |
+| `GET /profile/:candidateId/evidence` | `200 { count, evidence: [{ id, source, text }] }` in CV order, no vectors |
+| `POST /profile/:candidateId/search` body `{ "query": "...", "limit": 3 }` — `query` 1–500 chars, `limit` 1–10 (default 3) | `200 { results: [{ id, source, text, distance }] }` ordered by cosine distance ascending (smaller is closer) |
+| `DELETE /profile/:candidateId` | `204`; the evidence is deleted with the candidate |
+
+Errors: invalid body or invalid uuid → `400` (field list; messages never echo the text or the terms); unknown candidate → `404`; Gemini failures → `{ statusCode, error: "llm_error", kind, message }` as for jobs (`429` rate limited, `502` otherwise). Ingesting the same `label` again **replaces** that candidate's evidence in one transaction, so there are no duplicates; if embedding fails the old evidence stays. Search queries are redacted (emails, phones, links) before embedding.
+
+How it works: `redact()` (`src/profile/pii-redactor.ts`) → `chunkCv()` (`src/profile/cv-chunker.ts`: sections, each employment entry header kept in `source` with every bullet, short fragments merged, long ones split on sentences) → `LlmService.embed(texts, { taskType })` (`RETRIEVAL_DOCUMENT` for evidence, `RETRIEVAL_QUERY` for searches, groups of 50) → one transaction. Evidence is embedded as `source + "\n" + text`. The tables are `candidates` and `evidence` (`vector(3072)`, no vector index: exact scan, ADR-019).
+
+```bash
+docker compose up -d --wait                       # from the repository root
+DATABASE_URL=postgres://jfc:jfc@localhost:5432/jfc npm run migration:run
+npm run start:dev
+# Try it with the synthetic CV (Postman works too):
+curl -X POST localhost:3001/profile/cv -H 'Content-Type: application/json' \
+  -d "$(node -e "console.log(JSON.stringify({ label: 'synthetic', text: require('fs').readFileSync('test/fixtures/cv/synthetic-cv.txt', 'utf8'), redactTerms: ['Alex Example', 'Calle Ficticia 4321', 'LIC-0000-FAKE-99'] }))")"
+curl -X POST localhost:3001/profile/<candidateId>/search -H 'Content-Type: application/json' \
+  -d '{"query":"message queues and retries"}'
+```
+
+### Ingest your real CV safely
+
+**Free-tier warning:** on the Gemini free tier Google may use what you send to improve its models. Embeddings are computed by that API, so every evidence item is sent. The service always redacts first, but redaction is best-effort (ADR-020).
+
+1. Convert your CV to plain text (`.txt`) and keep it **only** under `api/data/`, which is git-ignored (also in the root `.gitignore`). Never put it anywhere else in the repository.
+2. List what patterns cannot find with `--redact`: your full name (and variants), street address, city if you want it hidden, license or ID numbers. Emails, phone numbers and links are removed automatically.
+3. Run the CLI and read only its counts:
+
+```bash
+npm run ingest:cv -- data/my-cv.txt --label me --redact "Your Full Name" --redact "Your Street 123" --redact "ID-123456"
+# candidateId: <uuid>
+# chunks: <n>
+# redactions: {"email":1,"phone":1,"url":2,"term":4}
+```
+
+The CLI loads the configuration the normal way (`.env`), reads the file, ingests it through `ProfileService` and prints only the candidate id, the number of chunks and the redaction counts: never CV content. Check what was stored with `GET /profile/<candidateId>/evidence` and confirm nothing personal remains before relying on it. The CLI warns when you pass no `--redact` terms. Ingesting again with the same `--label` replaces the previous evidence.
+
+**Real run on the synthetic CV** (free tier, 20 evidence items): "message queues and retries" → the RabbitMQ bullet (distance 0.337); "Kubernetes and containers on GCP" → the GKE bullet (0.279); "loyalty program, coupons and points" → the loyalty app bullet (0.333); "serverless on AWS" → the AWS Lambda bullet (0.301). Full top-3 tables in [`../docs/PLAN.md`](../docs/PLAN.md).
 
 ## Gemini smoke test
 

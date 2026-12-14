@@ -5,6 +5,7 @@ import { DatabaseModule } from './database/database.module.js';
 import { HealthModule } from './health/health.module.js';
 import { JobsModule } from './jobs/jobs.module.js';
 import { LlmModule } from './llm/llm.module.js';
+import { ProfileModule } from './profile/profile.module.js';
 
 @Module({
   imports: [
@@ -13,6 +14,7 @@ import { LlmModule } from './llm/llm.module.js';
     HealthModule,
     LlmModule,
     JobsModule,
+    ProfileModule,
   ],
 })
 export class AppModule {}

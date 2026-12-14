@@ -3,7 +3,11 @@ import type { ConfigService } from '@nestjs/config';
 import { z } from 'zod';
 import type { Env } from '../config/env.schema.js';
 import { LlmError } from './llm.error.js';
-import { LlmService, type GeminiClient } from './llm.service.js';
+import {
+  EMBED_BATCH_SIZE,
+  LlmService,
+  type GeminiClient,
+} from './llm.service.js';
 
 const API_KEY = 'fake-sentinel-value-not-a-real-key';
 
@@ -167,6 +171,64 @@ describe('LlmService.embed', () => {
     models.embedContent.mockResolvedValue(response);
 
     const error = await caught(service.embed(['a', 'b']));
+
+    expect(error).toBeInstanceOf(LlmError);
+    expect((error as LlmError).kind).toBe('empty_response');
+  });
+
+  it('passes the task type through config when given', async () => {
+    const { models, service } = setup();
+    models.embedContent.mockResolvedValue({ embeddings: [{ values: [1] }] });
+
+    await service.embed(['q'], { taskType: 'RETRIEVAL_QUERY' });
+
+    expect(models.embedContent).toHaveBeenCalledWith({
+      model: 'test-embed-model',
+      contents: ['q'],
+      config: { taskType: 'RETRIEVAL_QUERY' },
+    });
+  });
+
+  it('sends at most EMBED_BATCH_SIZE texts per request and keeps the order', async () => {
+    const { models, service } = setup();
+    models.embedContent.mockImplementation(
+      async ({ contents }: { contents: string[] }) => ({
+        embeddings: contents.map((text) => ({ values: [Number(text)] })),
+      }),
+    );
+    const texts = Array.from({ length: EMBED_BATCH_SIZE * 2 + 3 }, (_, i) =>
+      String(i),
+    );
+
+    const vectors = await service.embed(texts, {
+      taskType: 'RETRIEVAL_DOCUMENT',
+    });
+
+    expect(vectors).toEqual(texts.map((text) => [Number(text)]));
+    expect(models.embedContent).toHaveBeenCalledTimes(3);
+    const sizes = models.embedContent.mock.calls.map(
+      ([params]) => (params as { contents: string[] }).contents.length,
+    );
+    expect(sizes).toEqual([EMBED_BATCH_SIZE, EMBED_BATCH_SIZE, 3]);
+    for (const [params] of models.embedContent.mock.calls) {
+      expect((params as { config: unknown }).config).toEqual({
+        taskType: 'RETRIEVAL_DOCUMENT',
+      });
+    }
+  });
+
+  it('throws empty_response when any batch returns the wrong count', async () => {
+    const { models, service } = setup();
+    models.embedContent
+      .mockResolvedValueOnce({
+        embeddings: Array.from({ length: EMBED_BATCH_SIZE }, () => ({
+          values: [1],
+        })),
+      })
+      .mockResolvedValueOnce({ embeddings: [] });
+    const texts = Array.from({ length: EMBED_BATCH_SIZE + 1 }, () => 'a');
+
+    const error = await caught(service.embed(texts));
 
     expect(error).toBeInstanceOf(LlmError);
     expect((error as LlmError).kind).toBe('empty_response');

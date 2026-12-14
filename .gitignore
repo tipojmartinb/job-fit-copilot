@@ -24,3 +24,6 @@ pnpm-debug.log*
 .idea/
 .vscode/*
 !.vscode/settings.json
+
+# Local CV text files (personal data; never commit)
+api/data/

@@ -14,6 +14,31 @@ export type GeminiClient = {
   >;
 };
 
+/**
+ * Gemini embedding task types. The SDK types `taskType` as a plain string;
+ * these are the values documented for gemini-embedding-001.
+ */
+export type EmbedTaskType =
+  | 'RETRIEVAL_DOCUMENT'
+  | 'RETRIEVAL_QUERY'
+  | 'SEMANTIC_SIMILARITY'
+  | 'CLASSIFICATION'
+  | 'CLUSTERING'
+  | 'QUESTION_ANSWERING'
+  | 'FACT_VERIFICATION'
+  | 'CODE_RETRIEVAL_QUERY';
+
+export interface EmbedOptions {
+  taskType?: EmbedTaskType;
+}
+
+/**
+ * Texts per embedContent request. The installed SDK typings state no input
+ * limit, so this is a deliberately conservative group size (a CV produces a
+ * few dozen items), not a documented maximum.
+ */
+export const EMBED_BATCH_SIZE = 50;
+
 export interface LlmModelInfo {
   name: string;
   supportedActions: string[];
@@ -291,14 +316,42 @@ export class LlmService {
     }
   }
 
-  async embed(texts: string[]): Promise<number[][]> {
+  /**
+   * Embeds `texts` and returns one vector per text, in order. Inputs go out in
+   * groups of {@link EMBED_BATCH_SIZE}. `taskType` tells Gemini what the
+   * vectors are for: RETRIEVAL_DOCUMENT for stored evidence, RETRIEVAL_QUERY
+   * for search queries. Callers must redact personal data first (ADR-020).
+   */
+  async embed(
+    texts: string[],
+    options: EmbedOptions = {},
+  ): Promise<number[][]> {
     if (texts.length === 0) return [];
+    const vectors: number[][] = [];
+    for (let i = 0; i < texts.length; i += EMBED_BATCH_SIZE) {
+      vectors.push(
+        ...(await this.embedBatch(
+          texts.slice(i, i + EMBED_BATCH_SIZE),
+          options,
+        )),
+      );
+    }
+    return vectors;
+  }
+
+  private async embedBatch(
+    texts: string[],
+    options: EmbedOptions,
+  ): Promise<number[][]> {
     const model = this.config.get('GEMINI_EMBEDDING_MODEL', { infer: true });
     let embeddings;
     try {
       const response = await this.client.models.embedContent({
         model,
         contents: texts,
+        ...(options.taskType === undefined
+          ? {}
+          : { config: { taskType: options.taskType } }),
       });
       embeddings = response.embeddings;
     } catch (error) {
