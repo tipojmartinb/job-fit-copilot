@@ -215,4 +215,67 @@ describe('validateEnv', () => {
     expect(message).not.toContain('hunter2-password');
     expect(message).not.toContain(badUrl);
   });
+
+  describe('GEMINI_FALLBACK_MODELS', () => {
+    it('defaults to an empty list when unset', () => {
+      expect(validateEnv(valid).GEMINI_FALLBACK_MODELS).toEqual([]);
+    });
+
+    it('parses a comma-separated list, trimming and keeping the order', () => {
+      expect(
+        validateEnv({
+          ...valid,
+          GEMINI_FALLBACK_MODELS: ' model-a ,model-b,  model-c',
+        }).GEMINI_FALLBACK_MODELS,
+      ).toEqual(['model-a', 'model-b', 'model-c']);
+    });
+
+    it('drops empty entries and treats an empty or blank value as no fallback', () => {
+      expect(
+        validateEnv({ ...valid, GEMINI_FALLBACK_MODELS: 'a,, ,b,' })
+          .GEMINI_FALLBACK_MODELS,
+      ).toEqual(['a', 'b']);
+      for (const value of ['', '   ', ',,']) {
+        expect(
+          validateEnv({ ...valid, GEMINI_FALLBACK_MODELS: value })
+            .GEMINI_FALLBACK_MODELS,
+        ).toEqual([]);
+      }
+    });
+
+    it('removes duplicates and the primary model (default and configured)', () => {
+      expect(
+        validateEnv({
+          ...valid,
+          GEMINI_FALLBACK_MODELS: 'gemini-3.5-flash,a,a,b,a',
+        }).GEMINI_FALLBACK_MODELS,
+      ).toEqual(['a', 'b']);
+      expect(
+        validateEnv({
+          ...valid,
+          GEMINI_MODEL: 'custom',
+          GEMINI_FALLBACK_MODELS: 'a, custom ,b',
+        }).GEMINI_FALLBACK_MODELS,
+      ).toEqual(['a', 'b']);
+    });
+
+    it('fails on a non-string value, naming the key only', () => {
+      let message = '';
+      try {
+        validateEnv({ ...valid, GEMINI_FALLBACK_MODELS: 12345 });
+      } catch (error) {
+        message = (error as Error).message;
+      }
+
+      expect(message).toMatch(/GEMINI_FALLBACK_MODELS/);
+      expect(message).not.toContain('12345');
+    });
+
+    it('keeps the other keys untouched', () => {
+      const env = validateEnv({ ...valid, GEMINI_FALLBACK_MODELS: 'a' });
+
+      expect(env.GEMINI_MODEL).toBe('gemini-3.5-flash');
+      expect(env.PORT).toBe(3001);
+    });
+  });
 });

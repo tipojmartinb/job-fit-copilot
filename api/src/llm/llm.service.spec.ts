@@ -11,16 +11,19 @@ import {
 
 const API_KEY = 'fake-sentinel-value-not-a-real-key';
 
-function setup() {
+function setup(fallbackModels?: string[]) {
   const models = {
     generateContent: vi.fn(),
     embedContent: vi.fn(),
     list: vi.fn(),
   };
-  const values: Record<string, string> = {
+  const values: Record<string, string | string[]> = {
     GEMINI_API_KEY: API_KEY,
     GEMINI_MODEL: 'test-gen-model',
     GEMINI_EMBEDDING_MODEL: 'test-embed-model',
+    ...(fallbackModels === undefined
+      ? {}
+      : { GEMINI_FALLBACK_MODELS: fallbackModels }),
   };
   const config = {
     get: (key: string) => values[key],
@@ -73,7 +76,7 @@ describe('LlmService.generateText', () => {
     [500, 'unavailable'],
     [503, 'unavailable'],
     [400, 'invalid_request'],
-    [404, 'invalid_request'],
+    [404, 'not_found'],
     [401, 'unknown'],
     [403, 'unknown'],
   ])('maps HTTP %i to kind %s', async (status, kind) => {
@@ -446,7 +449,7 @@ describe('LlmService.generateJson', () => {
 
   it.each([
     [400, 'invalid_request'],
-    [404, 'invalid_request'],
+    [404, 'not_found'],
     [401, 'unknown'],
   ])('never retries HTTP %i (%s)', async (status, kind) => {
     const { models, service } = setup();
@@ -553,5 +556,382 @@ describe('LlmService.generateJson', () => {
       service.generateJson('extract', answerSchema, options),
     ).resolves.toEqual({ answer: 'yes', score: null });
     expect(options.sleep).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('LlmService model fallback', () => {
+  let warn: ReturnType<typeof vi.spyOn>;
+
+  beforeEach(() => {
+    warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  const modelsCalled = (models: ReturnType<typeof setup>['models']) =>
+    models.generateContent.mock.calls.map(
+      (call) => (call[0] as { model: string }).model,
+    );
+
+  describe('generateText', () => {
+    it.each([
+      [429, 'rate_limited'],
+      [503, 'unavailable'],
+      [404, 'not_found'],
+    ])('moves to the next model after HTTP %i (%s)', async (status) => {
+      const { models, service } = setup(['fallback-a']);
+      models.generateContent
+        .mockRejectedValueOnce(apiError(status, 'boom'))
+        .mockResolvedValueOnce({ text: 'from fallback' });
+
+      await expect(service.generateText('ping')).resolves.toBe('from fallback');
+
+      expect(modelsCalled(models)).toEqual(['test-gen-model', 'fallback-a']);
+    });
+
+    it.each([
+      [400, 'invalid_request'],
+      [401, 'unknown'],
+      [403, 'unknown'],
+    ])('does not fall back on HTTP %i (%s)', async (status, kind) => {
+      const { models, service } = setup(['fallback-a']);
+      models.generateContent.mockRejectedValue(apiError(status, 'nope'));
+
+      const error = (await caught(service.generateText('ping'))) as LlmError;
+
+      expect(modelsCalled(models)).toEqual(['test-gen-model']);
+      expect(error.kind).toBe(kind);
+      expect(warn).not.toHaveBeenCalled();
+    });
+
+    it('does not fall back on an empty response', async () => {
+      const { models, service } = setup(['fallback-a']);
+      models.generateContent.mockResolvedValue({ text: ' ' });
+
+      const error = (await caught(service.generateText('ping'))) as LlmError;
+
+      expect(modelsCalled(models)).toEqual(['test-gen-model']);
+      expect(error.kind).toBe('empty_response');
+    });
+
+    it('tries the models in order and stops at the first that answers', async () => {
+      const { models, service } = setup(['fallback-a', 'fallback-b', 'late']);
+      models.generateContent
+        .mockRejectedValueOnce(apiError(429, 'quota'))
+        .mockRejectedValueOnce(apiError(503, 'down'))
+        .mockResolvedValueOnce({ text: 'third' });
+
+      await expect(service.generateText('ping')).resolves.toBe('third');
+
+      expect(modelsCalled(models)).toEqual([
+        'test-gen-model',
+        'fallback-a',
+        'fallback-b',
+      ]);
+    });
+
+    it('throws the last error, naming its model, when every model fails', async () => {
+      const { models, service } = setup(['fallback-a', 'fallback-b']);
+      models.generateContent
+        .mockRejectedValueOnce(apiError(429, 'quota'))
+        .mockRejectedValueOnce(apiError(404, 'gone'))
+        .mockRejectedValueOnce(apiError(503, `down ${API_KEY}`));
+
+      const error = (await caught(service.generateText('ping'))) as LlmError;
+
+      expect(error).toBeInstanceOf(LlmError);
+      expect(error.kind).toBe('unavailable');
+      expect(error.status).toBe(503);
+      expect(error.message).toBe(
+        'Gemini generateContent (model fallback-b) failed: unavailable (HTTP 503)',
+      );
+      expect(error.message).not.toContain(API_KEY);
+    });
+
+    it('stops the chain at a non-fallback error from a later model', async () => {
+      const { models, service } = setup(['fallback-a', 'fallback-b']);
+      models.generateContent
+        .mockRejectedValueOnce(apiError(429, 'quota'))
+        .mockRejectedValueOnce(apiError(401, 'auth'));
+
+      const error = (await caught(service.generateText('ping'))) as LlmError;
+
+      expect(modelsCalled(models)).toEqual(['test-gen-model', 'fallback-a']);
+      expect(error.kind).toBe('unknown');
+    });
+
+    it('logs each hop with from-model, to-model and kind only', async () => {
+      const { models, service } = setup(['fallback-a', 'fallback-b']);
+      models.generateContent
+        .mockRejectedValueOnce(
+          apiError(429, `quota exceeded for key ${API_KEY} please wait 30s`),
+        )
+        .mockRejectedValueOnce(apiError(404, 'model gone'))
+        .mockResolvedValueOnce({ text: 'ok' });
+
+      await service.generateText('ping');
+
+      expect(warn).toHaveBeenCalledTimes(2);
+      const first = String(warn.mock.calls[0]![0]);
+      expect(first).toContain('test-gen-model');
+      expect(first).toContain('fallback-a');
+      expect(first).toContain('rate_limited');
+      const second = String(warn.mock.calls[1]![0]);
+      expect(second).toContain('fallback-a');
+      expect(second).toContain('fallback-b');
+      expect(second).toContain('not_found');
+      for (const call of warn.mock.calls) {
+        expect(String(call[0])).not.toContain(API_KEY);
+        expect(String(call[0])).not.toContain('please wait');
+      }
+    });
+
+    it('ignores blank and duplicate configured fallbacks', async () => {
+      const { models, service } = setup([
+        'test-gen-model',
+        '',
+        'fallback-a',
+        'fallback-a',
+      ]);
+      models.generateContent.mockRejectedValue(apiError(503, 'down'));
+
+      await caught(service.generateText('ping'));
+
+      expect(modelsCalled(models)).toEqual(['test-gen-model', 'fallback-a']);
+    });
+
+    it('behaves as before when no fallback is configured (unset or empty)', async () => {
+      for (const configured of [undefined, []]) {
+        const { models, service } = setup(configured);
+        models.generateContent.mockRejectedValue(apiError(503, 'down'));
+
+        const error = (await caught(service.generateText('ping'))) as LlmError;
+
+        expect(models.generateContent).toHaveBeenCalledTimes(1);
+        expect(modelsCalled(models)).toEqual(['test-gen-model']);
+        expect(error.message).toBe(
+          'Gemini generateContent (model test-gen-model) failed: unavailable (HTTP 503)',
+        );
+        expect(warn).not.toHaveBeenCalled();
+      }
+    });
+
+    it('does not use the fallback models for embeddings', async () => {
+      const { models, service } = setup(['fallback-a']);
+      models.embedContent.mockRejectedValue(apiError(503, 'down'));
+
+      const error = (await caught(service.embed(['x']))) as LlmError;
+
+      expect(models.embedContent).toHaveBeenCalledTimes(1);
+      expect(models.embedContent.mock.calls[0]![0].model).toBe(
+        'test-embed-model',
+      );
+      expect(error.kind).toBe('unavailable');
+    });
+  });
+
+  describe('generateJson', () => {
+    const schema = z.object({ answer: z.string().min(1) });
+    const options = () => ({
+      maxAttempts: 2,
+      sleep: vi.fn<(ms: number) => Promise<void>>(async () => {}),
+      random: () => 1,
+    });
+
+    it.each([
+      [429, 'rate_limited'],
+      [503, 'unavailable'],
+      [404, 'not_found'],
+    ])(
+      'falls back after HTTP %i (%s), applying the retry policy to each model first',
+      async (status) => {
+        const { models, service } = setup(['fallback-a']);
+        models.generateContent.mockImplementation(
+          async (params: { model: string }) => {
+            if (params.model === 'test-gen-model') {
+              throw apiError(status, 'boom');
+            }
+            return { text: '{"answer":"yes"}' };
+          },
+        );
+
+        await expect(
+          service.generateJson('extract', schema, options()),
+        ).resolves.toEqual({ answer: 'yes' });
+
+        // 404 is never retried; 429/503 use both attempts on the primary.
+        const expectedPrimaryCalls = status === 404 ? 1 : 2;
+        expect(modelsCalled(models)).toEqual([
+          ...Array<string>(expectedPrimaryCalls).fill('test-gen-model'),
+          'fallback-a',
+        ]);
+      },
+    );
+
+    it('does not fall back on invalid input or auth errors', async () => {
+      for (const status of [400, 401, 403]) {
+        const { models, service } = setup(['fallback-a']);
+        models.generateContent.mockRejectedValue(apiError(status, 'nope'));
+
+        await caught(service.generateJson('extract', schema, options()));
+
+        expect(modelsCalled(models)).toEqual(['test-gen-model']);
+      }
+    });
+
+    it('throws the last error when every model exhausts its retries', async () => {
+      const { models, service } = setup(['fallback-a']);
+      models.generateContent.mockImplementation(
+        async (params: { model: string }) => {
+          throw apiError(params.model === 'fallback-a' ? 503 : 429, 'boom');
+        },
+      );
+
+      const error = (await caught(
+        service.generateJson('extract', schema, options()),
+      )) as LlmError;
+
+      expect(modelsCalled(models)).toEqual([
+        'test-gen-model',
+        'test-gen-model',
+        'fallback-a',
+        'fallback-a',
+      ]);
+      expect(error.kind).toBe('unavailable');
+      expect(error.message).toBe(
+        'Gemini generateContent (model fallback-a) failed: unavailable (HTTP 503)',
+      );
+    });
+
+    it('keeps the repair attempt on the model that answered', async () => {
+      const { models, service } = setup(['fallback-a', 'fallback-b']);
+      models.generateContent.mockImplementation(
+        async (params: { model: string; contents: string }) => {
+          if (params.model === 'test-gen-model') throw apiError(429, 'quota');
+          return {
+            text:
+              params.contents === 'extract'
+                ? '{"answer": ""}'
+                : '{"answer":"fixed"}',
+          };
+        },
+      );
+      const opts = { ...options(), maxAttempts: 1 };
+
+      await expect(
+        service.generateJson('extract', schema, opts),
+      ).resolves.toEqual({ answer: 'fixed' });
+
+      expect(modelsCalled(models)).toEqual([
+        'test-gen-model',
+        'fallback-a',
+        'fallback-a',
+      ]);
+    });
+
+    it('does not fall back to another model when the repair is still invalid', async () => {
+      const { models, service } = setup(['fallback-a']);
+      models.generateContent.mockResolvedValue({ text: '{"answer": ""}' });
+
+      const error = (await caught(
+        service.generateJson('extract', schema, options()),
+      )) as LlmError;
+
+      expect(modelsCalled(models)).toEqual([
+        'test-gen-model',
+        'test-gen-model',
+      ]);
+      expect(error.kind).toBe('invalid_output');
+      expect(error.message).toContain('model test-gen-model');
+    });
+
+    it('behaves as before when no fallback is configured', async () => {
+      const { models, service } = setup();
+      models.generateContent.mockRejectedValue(apiError(429, 'quota'));
+
+      const error = (await caught(
+        service.generateJson('extract', schema, options()),
+      )) as LlmError;
+
+      expect(modelsCalled(models)).toEqual([
+        'test-gen-model',
+        'test-gen-model',
+      ]);
+      expect(error.kind).toBe('rate_limited');
+      expect(error.message).toBe(
+        'Gemini generateContent (model test-gen-model) failed: rate_limited (HTTP 429)',
+      );
+    });
+  });
+
+  describe('which model answered', () => {
+    const schema = z.object({ answer: z.string().min(1) });
+    const options = () => ({
+      maxAttempts: 1,
+      sleep: vi.fn<(ms: number) => Promise<void>>(async () => {}),
+      random: () => 1,
+    });
+
+    it('generateTextWithModel returns the text and the primary model when it answers', async () => {
+      const { models, service } = setup(['fallback-a']);
+      models.generateContent.mockResolvedValue({ text: 'pong' });
+
+      await expect(service.generateTextWithModel('ping')).resolves.toEqual({
+        text: 'pong',
+        model: 'test-gen-model',
+      });
+    });
+
+    it('generateTextWithModel returns the fallback model that answered', async () => {
+      const { models, service } = setup(['fallback-a']);
+      models.generateContent
+        .mockRejectedValueOnce(apiError(503, 'down'))
+        .mockResolvedValueOnce({ text: 'pong' });
+
+      await expect(service.generateTextWithModel('ping')).resolves.toEqual({
+        text: 'pong',
+        model: 'fallback-a',
+      });
+    });
+
+    it('generateJsonWithModel returns the parsed value and the answering model', async () => {
+      const { models, service } = setup(['fallback-a']);
+      models.generateContent.mockImplementation(
+        async (params: { model: string }) => {
+          if (params.model === 'test-gen-model') throw apiError(429, 'quota');
+          return { text: '{"answer":"yes"}' };
+        },
+      );
+
+      await expect(
+        service.generateJsonWithModel('extract', schema, options()),
+      ).resolves.toEqual({ value: { answer: 'yes' }, model: 'fallback-a' });
+    });
+
+    it('generateJsonWithModel reports the primary model when no fallback was needed', async () => {
+      const { models, service } = setup(['fallback-a']);
+      models.generateContent.mockResolvedValue({ text: '{"answer":"yes"}' });
+
+      await expect(
+        service.generateJsonWithModel('extract', schema, options()),
+      ).resolves.toEqual({
+        value: { answer: 'yes' },
+        model: 'test-gen-model',
+      });
+    });
+
+    it('keeps generateText and generateJson returning the bare value', async () => {
+      const { models, service } = setup(['fallback-a']);
+      models.generateContent
+        .mockResolvedValueOnce({ text: 'pong' })
+        .mockResolvedValueOnce({ text: '{"answer":"yes"}' });
+
+      await expect(service.generateText('ping')).resolves.toBe('pong');
+      await expect(
+        service.generateJson('extract', schema, options()),
+      ).resolves.toEqual({ answer: 'yes' });
+    });
   });
 });

@@ -233,6 +233,7 @@ describe('LLM playground controller', () => {
       ['rate_limited', 429],
       ['unavailable', 502],
       ['invalid_request', 502],
+      ['not_found', 502],
       ['empty_response', 502],
       ['invalid_output', 502],
       ['unknown', 500],

@@ -47,7 +47,8 @@ export interface LlmModelInfo {
 function kindForStatus(status: number | undefined): LlmErrorKind {
   if (status === 429) return 'rate_limited';
   if (status !== undefined && status >= 500) return 'unavailable';
-  if (status === 400 || status === 404) return 'invalid_request';
+  if (status === 404) return 'not_found';
+  if (status === 400) return 'invalid_request';
   return 'unknown';
 }
 
@@ -101,6 +102,24 @@ const RETRYABLE_KINDS: readonly LlmErrorKind[] = [
   'rate_limited',
   'unavailable',
 ];
+
+/**
+ * Error kinds that make generation move on to the next model once a model has
+ * exhausted its retries (ADR-026). Everything else (invalid input, auth,
+ * empty or invalid output) would fail the same way on any model.
+ */
+const FALLBACK_KINDS: readonly LlmErrorKind[] = [
+  'rate_limited',
+  'unavailable',
+  'not_found',
+];
+
+/** A generated value together with the model that produced it. */
+export interface WithModel<T> {
+  value: T;
+  /** The model that answered (the primary one or a fallback). */
+  model: string;
+}
 
 const DEFAULT_SLEEP = (ms: number) =>
   new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -214,54 +233,125 @@ export class LlmService {
   ) {}
 
   async generateText(prompt: string): Promise<string> {
-    return this.generate(prompt);
+    return (await this.generateTextWithModel(prompt)).text;
+  }
+
+  /**
+   * Like {@link generateText}, also reporting which model answered: the
+   * primary GEMINI_MODEL or one of GEMINI_FALLBACK_MODELS.
+   */
+  async generateTextWithModel(
+    prompt: string,
+  ): Promise<{ text: string; model: string }> {
+    const result = await this.generateWithFallback((model) =>
+      this.generate(model, prompt),
+    );
+    return { text: result.value, model: result.model };
   }
 
   /**
    * Asks Gemini for JSON matching `schema` and returns it parsed and
    * validated. Transient failures (rate_limited, unavailable) are retried with
    * exponential backoff and jitter; invalid JSON or a schema mismatch gets one
-   * repair attempt, then throws LlmError('invalid_output') (ADR-016).
+   * repair attempt, then throws LlmError('invalid_output') (ADR-016). When
+   * fallback models are configured and a model keeps failing with
+   * rate_limited, unavailable or not_found, the next model is tried (ADR-026).
    */
   async generateJson<T>(
     prompt: string,
     schema: z.ZodType<T>,
     options: GenerateJsonOptions = {},
   ): Promise<T> {
+    return (await this.generateJsonWithModel(prompt, schema, options)).value;
+  }
+
+  /**
+   * Like {@link generateJson}, also reporting which model produced the
+   * accepted answer. The repair attempt stays on the model that answered the
+   * first time.
+   */
+  async generateJsonWithModel<T>(
+    prompt: string,
+    schema: z.ZodType<T>,
+    options: GenerateJsonOptions = {},
+  ): Promise<WithModel<T>> {
     const config = {
       responseMimeType: 'application/json',
       responseJsonSchema: toGeminiJsonSchema(schema),
     };
-    const first = await this.generateWithRetry(prompt, config, options);
-    const firstParse = parseJson(first, schema);
-    if (firstParse.ok) return firstParse.value;
+    const first = await this.generateWithFallback((model) =>
+      this.generateWithRetry(model, prompt, config, options),
+    );
+    const firstParse = parseJson(first.value, schema);
+    if (firstParse.ok) return { value: firstParse.value, model: first.model };
 
     this.logger.warn(
       `Model output invalid (${firstParse.reason}); making one repair attempt`,
     );
     const second = await this.generateWithRetry(
-      repairPrompt(prompt, first, firstParse.problems),
+      first.model,
+      repairPrompt(prompt, first.value, firstParse.problems),
       config,
       options,
     );
     const secondParse = parseJson(second, schema);
-    if (secondParse.ok) return secondParse.value;
+    if (secondParse.ok) {
+      return { value: secondParse.value, model: first.model };
+    }
 
     throw new LlmError(
       'invalid_output',
-      `Gemini generateContent (model ${this.generationModel()}) returned invalid output after a repair attempt: ${secondParse.reason}`,
+      `Gemini generateContent (model ${first.model}) returned invalid output after a repair attempt: ${secondParse.reason}`,
     );
   }
 
-  private generationModel(): string {
-    return this.config.get('GEMINI_MODEL', { infer: true });
+  /** The primary model followed by the configured fallbacks, without repeats. */
+  private generationModels(): string[] {
+    const primary = this.config.get('GEMINI_MODEL', { infer: true });
+    const fallbacks =
+      this.config.get('GEMINI_FALLBACK_MODELS', { infer: true }) ?? [];
+    return [
+      ...new Set([
+        primary,
+        ...fallbacks.filter((model) => model.trim() !== ''),
+      ]),
+    ];
+  }
+
+  /**
+   * Runs `attempt` against each model in order. It moves to the next model
+   * only when the current one failed with a fallback kind; any other error, or
+   * the last model's error, is thrown as is.
+   */
+  private async generateWithFallback<T>(
+    attempt: (model: string) => Promise<T>,
+  ): Promise<WithModel<T>> {
+    const models = this.generationModels();
+    for (let index = 0; ; index++) {
+      const model = models[index]!;
+      try {
+        return { value: await attempt(model), model };
+      } catch (error) {
+        const next = models[index + 1];
+        if (
+          next === undefined ||
+          !(error instanceof LlmError) ||
+          !FALLBACK_KINDS.includes(error.kind)
+        ) {
+          throw error;
+        }
+        this.logger.warn(
+          `Falling back from model ${model} to model ${next} after ${error.kind}`,
+        );
+      }
+    }
   }
 
   private async generate(
+    model: string,
     prompt: string,
     config?: Record<string, unknown>,
   ): Promise<string> {
-    const model = this.generationModel();
     let text: string | undefined;
     try {
       const response = await this.client.models.generateContent({
@@ -280,6 +370,7 @@ export class LlmService {
   }
 
   private async generateWithRetry(
+    model: string,
     prompt: string,
     config: Record<string, unknown>,
     options: GenerateJsonOptions,
@@ -293,7 +384,7 @@ export class LlmService {
 
     for (let attempt = 1; ; attempt++) {
       try {
-        return await this.generate(prompt, config);
+        return await this.generate(model, prompt, config);
       } catch (error) {
         if (
           !(error instanceof LlmError) ||

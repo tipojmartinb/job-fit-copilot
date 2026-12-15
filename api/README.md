@@ -37,6 +37,7 @@ Copy the environment template (`.env.example`) to `.env` and fill in values. Nev
 | --- | --- | --- |
 | `GEMINI_API_KEY` | Google Gemini API key (non-empty) | — |
 | `GEMINI_MODEL` | Gemini model used for text generation | `gemini-3.5-flash` |
+| `GEMINI_FALLBACK_MODELS` | Optional comma-separated list of text-generation models tried, in order, after `GEMINI_MODEL` has exhausted its retries with a 429, 5xx or 404 (other errors never fall back). Entries are trimmed; empty entries, duplicates and the primary model are dropped. Not used for embeddings. See [Model fallback](#model-fallback) and ADR-026 | empty (no fallback) |
 | `GEMINI_EMBEDDING_MODEL` | Gemini model used for embeddings (`gemini-embedding-001` returns 3072 dimensions) | `gemini-embedding-001` |
 | `DATABASE_URL` | Postgres URL, e.g. `postgres://jfc:jfc@localhost:5432/jfc` | — |
 | `PORT` | HTTP port | `3001` |
@@ -46,6 +47,10 @@ Copy the environment template (`.env.example`) to `.env` and fill in values. Nev
 | `RUN_MIGRATIONS_ON_START` | `true` or `false`; run pending TypeORM migrations when the API starts (ADR-018). Keep `false` unless you want that; use `npm run migration:run` instead | `false` |
 
 The app validates these at startup (`src/config/env.schema.ts`) and refuses to start if a key is missing or invalid. The error lists key names only, never values.
+
+### Model fallback
+
+With `GEMINI_FALLBACK_MODELS=gemini-3.5-flash-lite,other-model`, text generation (`generateText`, `generateJson`: job extraction, matching, the playground) tries `GEMINI_MODEL` first. Each model gets the usual retries with backoff; only if it still fails with `rate_limited` (429), `unavailable` (5xx) or `not_found` (404) does the next model run, and each hop is logged as a warning (from-model, to-model, kind). Invalid input (400), auth errors (401/403) and invalid model output do not fall back; the one repair attempt for invalid JSON stays on the model that answered. If every model fails, the last error is returned. Unset, behaviour is unchanged. Verdicts can differ per model, so scripts that report results should read which model answered: `LlmService.generateTextWithModel(prompt)` returns `{ text, model }` and `generateJsonWithModel(prompt, schema, options)` returns `{ value, model }`. Embeddings never fall back (ADR-026).
 
 ## How to run
 
