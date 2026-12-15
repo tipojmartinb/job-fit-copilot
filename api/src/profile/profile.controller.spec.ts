@@ -13,6 +13,7 @@ describe('ProfileController', () => {
   let app: INestApplication<App>;
   const profile = {
     ingestCv: vi.fn(),
+    previewCv: vi.fn(),
     listEvidence: vi.fn(),
     search: vi.fn(),
     remove: vi.fn(),
@@ -198,6 +199,134 @@ describe('ProfileController', () => {
         kind: 'rate_limited',
         message: 'Gemini embedContent failed: rate_limited',
       });
+    });
+  });
+
+  describe('POST /profile/cv/preview', () => {
+    const preview = {
+      redactedText: 'SUMMARY\nBackend engineer. [EMAIL]',
+      redactions: { email: 1, phone: 0, url: 0, term: 2 },
+      chunkCount: 3,
+    };
+
+    it('returns 200 with the preview and passes only the trimmed text and terms', async () => {
+      profile.previewCv.mockResolvedValue(preview);
+
+      const res = await http()
+        .post('/profile/cv/preview')
+        .send({
+          label: ' me ',
+          text: `  ${CV}  `,
+          redactTerms: ['Ann Doe'],
+          profile: { countryCode: 'ar' },
+        });
+
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual(preview);
+      expect(profile.previewCv).toHaveBeenCalledWith({
+        text: CV.trim(),
+        redactTerms: ['Ann Doe'],
+      });
+      expect(profile.ingestCv).not.toHaveBeenCalled();
+    });
+
+    it('defaults redactTerms to an empty list', async () => {
+      profile.previewCv.mockResolvedValue(preview);
+
+      await http()
+        .post('/profile/cv/preview')
+        .send({ label: 'me', text: CV })
+        .expect(200);
+
+      expect(profile.previewCv).toHaveBeenCalledWith({
+        text: CV.trim(),
+        redactTerms: [],
+      });
+    });
+
+    it('is not captured by a param route', async () => {
+      profile.previewCv.mockResolvedValue(preview);
+
+      await http()
+        .post('/profile/cv/preview')
+        .send({ label: 'me', text: CV })
+        .expect(200);
+
+      expect(profile.search).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['missing label', { text: CV }, /^label: /],
+      ['label over 80 chars', { label: 'a'.repeat(81), text: CV }, /^label: /],
+      ['missing text', { label: 'me' }, /^text: /],
+      [
+        'text under 200 chars',
+        { label: 'me', text: 'x'.repeat(199) },
+        /^text: /,
+      ],
+      [
+        'text over 30000 chars',
+        { label: 'me', text: 'x'.repeat(30001) },
+        /^text: /,
+      ],
+      [
+        'more than 20 terms',
+        {
+          label: 'me',
+          text: CV,
+          redactTerms: Array.from({ length: 21 }, (_, i) => `t${i}`),
+        },
+        /^redactTerms/,
+      ],
+      [
+        'a term over 200 chars',
+        { label: 'me', text: CV, redactTerms: ['x'.repeat(201)] },
+        /^redactTerms/,
+      ],
+      [
+        'a 3-letter country code',
+        { label: 'me', text: CV, profile: { countryCode: 'ARG' } },
+        /^profile/,
+      ],
+      [
+        'an invalid authorized code',
+        { label: 'me', text: CV, profile: { authorizedCountries: ['X'] } },
+        /^profile/,
+      ],
+      [
+        'an offset below UTC-12',
+        { label: 'me', text: CV, profile: { utcOffsetMinutes: -721 } },
+        /^profile/,
+      ],
+      [
+        'an offset above UTC+14',
+        { label: 'me', text: CV, profile: { utcOffsetMinutes: 841 } },
+        /^profile/,
+      ],
+    ])(
+      'returns the same 400 as the ingest for %s',
+      async (_l, body, pattern) => {
+        const preview = await http().post('/profile/cv/preview').send(body);
+        const ingest = await http().post('/profile/cv').send(body);
+
+        expect(preview.status).toBe(400);
+        expect(preview.body).toEqual(ingest.body);
+        expect(preview.body.message).toEqual([expect.stringMatching(pattern)]);
+        expect(profile.previewCv).not.toHaveBeenCalled();
+      },
+    );
+
+    it('never echoes the text or the terms in a validation error', async () => {
+      const res = await http()
+        .post('/profile/cv/preview')
+        .send({
+          label: 'me',
+          text: 'short secret text',
+          redactTerms: ['Secret Person Name', ''],
+        });
+
+      expect(res.status).toBe(400);
+      expect(JSON.stringify(res.body)).not.toMatch(/secret/i);
     });
   });
 

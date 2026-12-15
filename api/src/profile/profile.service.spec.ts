@@ -10,6 +10,7 @@ import { LlmError } from '../llm/llm.error.js';
 import type { LlmService } from '../llm/llm.service.js';
 import { Candidate } from './candidate.entity.js';
 import { Evidence } from './evidence.entity.js';
+import { redact } from './pii-redactor.js';
 import {
   MAX_CV_CHARS,
   MIN_CV_CHARS,
@@ -536,5 +537,136 @@ describe('ProfileService.listCandidates', () => {
     dataSource.query.mockResolvedValue([]);
 
     await expect(service.listCandidates()).resolves.toEqual({ candidates: [] });
+  });
+});
+
+describe('ProfileService.previewCv', () => {
+  const preview = (
+    service: ProfileService,
+    overrides: Partial<Parameters<ProfileService['previewCv']>[0]> = {},
+  ) =>
+    service.previewCv({
+      text: SYNTHETIC_CV_TEXT,
+      redactTerms: SYNTHETIC_REDACT_TERMS,
+      ...overrides,
+    });
+
+  const TEXT = [
+    'SUMMARY',
+    'Backend engineer. Contact: ann.doe@example.com or +54 9 11 5555-0142.',
+    'Profile at https://www.example.com/in/ann-doe and github.com/ann-doe.',
+    'Lives at Calle Ficticia 4321. Also known as JOSÉ PÉREZ.',
+    '',
+    'EXPERIENCE',
+    'Acme | Backend Engineer | 2019 – 2024',
+    '- Built message queues with RabbitMQ and Kubernetes for a payments team.',
+    '- Reduced deployment time by 40% with automated pipelines and tests.',
+  ].join('\n');
+
+  it('removes every kind of personal data and returns counts only', async () => {
+    const { service } = setup();
+
+    const result = await preview(service, {
+      text: TEXT.padEnd(MIN_CV_CHARS, ' x'),
+      redactTerms: ['Calle Ficticia 4321', 'jose perez'],
+    });
+
+    expect(result.redactedText).not.toMatch(/ann\.doe@|5555-0142|example\.com/);
+    expect(result.redactedText).not.toMatch(/ann-doe|Ficticia|JOSÉ/);
+    expect(result.redactedText).toContain('[EMAIL]');
+    expect(result.redactedText).toContain('[PHONE]');
+    expect(result.redactedText).toContain('[URL]');
+    expect(result.redactedText).toContain('RabbitMQ and Kubernetes');
+    expect(result.redactions).toEqual({ email: 1, phone: 1, url: 2, term: 2 });
+    expect(Object.keys(result).sort()).toEqual([
+      'chunkCount',
+      'redactedText',
+      'redactions',
+    ]);
+    expect(JSON.stringify(result.redactions)).not.toMatch(/ann|Ficticia/i);
+  });
+
+  it('matches terms ignoring case and accents', async () => {
+    const { service } = setup();
+
+    const result = await preview(service, {
+      text: `${TEXT}\n${'Built things. '.repeat(20)}`,
+      redactTerms: ['jose perez'],
+    });
+
+    expect(result.redactedText).not.toMatch(/josé|pérez/i);
+    expect(result.redactions.term).toBe(1);
+  });
+
+  it('returns exactly the text and chunk count the ingest would use', async () => {
+    const { service, embed } = setup();
+
+    const result = await preview(service);
+    await ingest(service);
+
+    const embedded = (embed.mock.calls[0]![0] as string[]).length;
+    expect(result.chunkCount).toBe(embedded);
+    expect(result.chunkCount).toBeGreaterThanOrEqual(12);
+    const redacted = redact(SYNTHETIC_CV_TEXT.trim(), {
+      terms: SYNTHETIC_REDACT_TERMS,
+    });
+    expect(result.redactedText).toBe(redacted.text);
+    expect(result.redactions).toEqual(redacted.counts);
+    for (const secret of SYNTHETIC_PII) {
+      expect(result.redactedText.toLowerCase()).not.toContain(
+        secret.toLowerCase(),
+      );
+    }
+  });
+
+  it('never embeds, opens a transaction, locks or queries the database', async () => {
+    const { service, embed, transaction, manager, dataSource } = setup();
+
+    await preview(service);
+
+    expect(embed).not.toHaveBeenCalled();
+    expect(transaction).not.toHaveBeenCalled();
+    expect(dataSource.query).not.toHaveBeenCalled();
+    expect(manager.query).not.toHaveBeenCalled();
+    expect(manager.save).not.toHaveBeenCalled();
+    expect(manager.update).not.toHaveBeenCalled();
+    expect(manager.delete).not.toHaveBeenCalled();
+  });
+
+  it('defaults the terms to none', async () => {
+    const { service } = setup();
+
+    const result = await service.previewCv({ text: SYNTHETIC_CV_TEXT });
+
+    expect(result.redactions.term).toBe(0);
+  });
+
+  it.each([
+    ['too short', 'x'.repeat(MIN_CV_CHARS - 1)],
+    ['blank', ' '.repeat(500)],
+    ['too long', 'x'.repeat(MAX_CV_CHARS + 1)],
+  ])('rejects text that is %s like the ingest', async (_label, text) => {
+    const { service, embed } = setup();
+
+    const error = await preview(service, { text }).catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(BadRequestException);
+    expect((error as Error).message).toBe(
+      `text must be between ${MIN_CV_CHARS} and ${MAX_CV_CHARS} characters`,
+    );
+    expect(embed).not.toHaveBeenCalled();
+  });
+
+  it('rejects text that yields no evidence like the ingest', async () => {
+    const { service } = setup();
+
+    const error = await preview(service, {
+      text: `${'[EMAIL] | [PHONE] | [URL]\n'.repeat(12)}`,
+    }).catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(BadRequestException);
+    expect((error as Error).message).toBe(
+      'No evidence could be extracted from the text',
+    );
   });
 });

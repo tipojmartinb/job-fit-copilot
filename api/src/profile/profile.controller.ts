@@ -62,6 +62,16 @@ export class ProfileController {
     return this.profile.ingestCv(body);
   }
 
+  /** Declared before the param routes; side-effect free (ADR-028). */
+  @Post('cv/preview')
+  @HttpCode(200)
+  previewCv(@Body({ schema: ingestCvBodySchema }) body: IngestCvBody) {
+    return this.profile.previewCv({
+      text: body.text,
+      redactTerms: body.redactTerms,
+    });
+  }
+
   @Get(':candidateId/evidence')
   listEvidence(@Param('candidateId', new ParseUUIDPipe()) candidateId: string) {
     return this.profile.listEvidence(candidateId);

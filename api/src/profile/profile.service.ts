@@ -36,6 +36,20 @@ export interface IngestCvResult {
   redactions: RedactionCounts;
 }
 
+export interface PreviewCvInput {
+  text: string;
+  redactTerms?: readonly string[];
+}
+
+export interface PreviewCvResult {
+  /** Exactly what an ingest would chunk, embed and store. */
+  redactedText: string;
+  /** How many values of each type were redacted; never the values. */
+  redactions: RedactionCounts;
+  /** How many evidence items an ingest of this input would create. */
+  chunkCount: number;
+}
+
 export interface EvidenceItem {
   id: string;
   source: string;
@@ -84,19 +98,7 @@ export class ProfileService {
    * errors never echo the CV or the redaction terms.
    */
   async ingestCv(input: IngestCvInput): Promise<IngestCvResult> {
-    const text = input.text.trim();
-    if (text.length < MIN_CV_CHARS || text.length > MAX_CV_CHARS) {
-      throw new BadRequestException(
-        `text must be between ${MIN_CV_CHARS} and ${MAX_CV_CHARS} characters`,
-      );
-    }
-    const redacted = redact(text, { terms: input.redactTerms ?? [] });
-    const chunks = chunkCv(redacted.text);
-    if (chunks.length === 0) {
-      throw new BadRequestException(
-        'No evidence could be extracted from the text',
-      );
-    }
+    const { redacted, chunks } = this.prepareCv(input);
 
     // Embedding is a network call: do it before opening the transaction.
     const vectors = await this.llm.embed(
@@ -144,6 +146,43 @@ export class ProfileService {
     });
 
     return { candidateId, chunks: chunks.length, redactions: redacted.counts };
+  }
+
+  /**
+   * What an ingest would store, without storing anything: the same redaction
+   * and chunking as `ingestCv` (one shared step), and NOTHING else. No
+   * embedding, no LLM call, no database access, no lock. Lets the user review
+   * what would leave the machine before any embedding happens (ADR-028).
+   * Counts only, never the removed values.
+   */
+  async previewCv(input: PreviewCvInput): Promise<PreviewCvResult> {
+    const { redacted, chunks } = this.prepareCv(input);
+    return {
+      redactedText: redacted.text,
+      redactions: redacted.counts,
+      chunkCount: chunks.length,
+    };
+  }
+
+  /**
+   * The pure part of an ingest, shared with the preview so both always agree:
+   * validates the length, redacts, chunks and requires at least one chunk.
+   */
+  private prepareCv(input: PreviewCvInput) {
+    const text = input.text.trim();
+    if (text.length < MIN_CV_CHARS || text.length > MAX_CV_CHARS) {
+      throw new BadRequestException(
+        `text must be between ${MIN_CV_CHARS} and ${MAX_CV_CHARS} characters`,
+      );
+    }
+    const redacted = redact(text, { terms: input.redactTerms ?? [] });
+    const chunks = chunkCv(redacted.text);
+    if (chunks.length === 0) {
+      throw new BadRequestException(
+        'No evidence could be extracted from the text',
+      );
+    }
+    return { redacted, chunks };
   }
 
   /**

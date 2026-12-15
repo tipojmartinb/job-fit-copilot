@@ -148,6 +148,55 @@ describe('Profile API (e2e)', () => {
     expect(sent).toContain('[redacted]');
   });
 
+  it('POST /profile/cv/preview returns the redacted text with no embedding and no write', async () => {
+    const counts = async () => {
+      const [row] = await dataSource.query(
+        `SELECT (SELECT count(*)::int FROM candidates) AS candidates,
+                (SELECT count(*)::int FROM evidence) AS evidence`,
+      );
+      return row as { candidates: number; evidence: number };
+    };
+    const before = await counts();
+    const embedsBefore = embed.mock.calls.length;
+    const previewLabel = `${runLabel}-preview`;
+
+    const res = await http().post('/profile/cv/preview').send({
+      label: previewLabel,
+      text: SYNTHETIC_CV_TEXT,
+      redactTerms: SYNTHETIC_REDACT_TERMS,
+    });
+
+    expect(res.status).toBe(200);
+    expect(Object.keys(res.body).sort()).toEqual([
+      'chunkCount',
+      'redactedText',
+      'redactions',
+    ]);
+    expect(res.body.chunkCount).toBe(chunks);
+    expect(res.body.redactions).toEqual({
+      email: 1,
+      phone: 2,
+      url: 2,
+      term: expect.any(Number),
+    });
+    for (const secret of SYNTHETIC_PII) {
+      expect(res.body.redactedText.toLowerCase()).not.toContain(
+        secret.toLowerCase(),
+      );
+    }
+    expect(embed.mock.calls.length).toBe(embedsBefore);
+    expect(await counts()).toEqual(before);
+    const [{ count }] = await dataSource.query(
+      'SELECT count(*)::int AS count FROM candidates WHERE label = $1',
+      [previewLabel],
+    );
+    expect(count).toBe(0);
+    await http()
+      .post('/profile/cv/preview')
+      .send({ label: 'me', text: 'x'.repeat(199) })
+      .expect(400);
+  });
+
   it('GET /profile/:id/evidence lists the evidence in CV order without vectors', async () => {
     const res = await http().get(`/profile/${candidateId}/evidence`);
 

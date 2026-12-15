@@ -122,6 +122,7 @@ Runs the real extraction (no database) over the synthetic postings in `test/fixt
 | Request | Response |
 | --- | --- |
 | `POST /profile/cv` body `{ "label": "me", "text": "...", "redactTerms": ["Ann Doe", "Main Street 12"] }` — `label` 1–80 chars, `text` 200–30000 chars (trimmed), `redactTerms` optional, up to 20 terms of 1–200 chars | `201 { candidateId, chunks, redactions: { email, phone, url, term } }` — counts only, never the redacted values |
+| `POST /profile/cv/preview` same body as `POST /profile/cv` (same validation) | `200 { redactedText, redactions: { email, phone, url, term }, chunkCount }` — the redacted text and chunk count an ingest would produce; **no** embedding, Gemini call or database write (ADR-028) |
 | `GET /profile/:candidateId/evidence` | `200 { count, evidence: [{ id, source, text }] }` in CV order, no vectors |
 | `POST /profile/:candidateId/search` body `{ "query": "...", "limit": 3 }` — `query` 1–500 chars, `limit` 1–10 (default 3) | `200 { results: [{ id, source, text, distance }] }` ordered by cosine distance ascending (smaller is closer) |
 | `DELETE /profile/:candidateId` | `204`; the evidence is deleted with the candidate |
@@ -139,6 +140,16 @@ curl -X POST localhost:3001/profile/cv -H 'Content-Type: application/json' \
   -d "$(node -e "console.log(JSON.stringify({ label: 'synthetic', text: require('fs').readFileSync('test/fixtures/cv/synthetic-cv.txt', 'utf8'), redactTerms: ['Alex Example', 'Calle Ficticia 4321', 'LIC-0000-FAKE-99'] }))")"
 curl -X POST localhost:3001/profile/<candidateId>/search -H 'Content-Type: application/json' \
   -d '{"query":"message queues and retries"}'
+```
+
+### Preview before you ingest
+
+`POST /profile/cv/preview` shows what an ingest would send to Gemini, without sending or storing anything: it runs the same redaction and chunking and returns the redacted text, the redaction counts (never the removed values) and the number of evidence items. Use it to check that your name, address or IDs are gone and add `redactTerms` until they are. Errors are the same as for `POST /profile/cv`.
+
+```bash
+curl -X POST localhost:3001/profile/cv/preview -H 'Content-Type: application/json' \
+  -d "$(node -e "console.log(JSON.stringify({ label: 'synthetic', text: require('fs').readFileSync('test/fixtures/cv/synthetic-cv.txt', 'utf8'), redactTerms: ['Alex Example', 'Calle Ficticia 4321', 'LIC-0000-FAKE-99'] }))")"
+# { "redactedText": "...", "redactions": { "email": 1, "phone": 2, "url": 2, "term": 3 }, "chunkCount": 20 }
 ```
 
 ### Ingest your real CV safely
