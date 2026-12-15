@@ -71,8 +71,8 @@ Architecture decision records for Job Fit Copilot. Each entry has an ID, date, s
 - **Date:** 2026-12-04
 - **Status:** Accepted
 - **Context:** Prompt changes can silently degrade extraction and flagging.
-- **Decision:** Maintain eval fixtures from real postings (LATAM-eligible: Kake, Webflow, Svitla, Velozient; US-only negatives: Alkami, Lively) and use them as the gate for prompt changes.
-- **Consequences:** Realistic quality signal. The fixture set is small, so it detects regressions but does not measure accuracy statistically. Fixtures contain third-party posting text and must be reviewed before publishing.
+- **Decision:** Maintain eval fixtures modeled on real job postings (a mix of LATAM-eligible roles and US-only negatives) and use them as the gate for prompt changes. The fixtures are synthetic rewrites: they keep the structure and the constraints that matter (location, work authorization, hours, stack) and contain no third-party text or company names (see ADR-027).
+- **Consequences:** Realistic quality signal. The fixture set is small, so it detects regressions but does not measure accuracy statistically. Because the fixtures are synthetic, there is no third-party posting text to review before publishing.
 
 ## ADR-010 — Secrets only in `.env`
 
