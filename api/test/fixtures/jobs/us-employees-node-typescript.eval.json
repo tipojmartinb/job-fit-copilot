@@ -1,0 +1,5 @@
+{
+  "description": "Implicit US-only role (employees across the US): a us_only blocker, so skip. The posting does not mention work authorization.",
+  "recommendation": "skip",
+  "flags": [{ "code": "us_only", "severity": "blocker" }]
+}

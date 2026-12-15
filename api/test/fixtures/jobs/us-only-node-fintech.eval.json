@@ -1,0 +1,8 @@
+{
+  "description": "US-only role with work authorization and no sponsorship: both flags are blockers, so skip.",
+  "recommendation": "skip",
+  "flags": [
+    { "code": "us_only", "severity": "blocker" },
+    { "code": "work_authorization", "severity": "blocker" }
+  ]
+}

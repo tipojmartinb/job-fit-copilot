@@ -1,0 +1,23 @@
+Backend Engineer (Java) — Company G
+
+Company G builds logistics software for mid-sized freight forwarders across Europe. Our engineering team is small and works fully remotely from different cities in Germany.
+
+What you will do
+- Develop and maintain backend services in Java and Spring Boot.
+- Process shipment events from Apache Kafka and store them in PostgreSQL.
+- Write automated tests and take part in code reviews.
+- Help the support team to find the root cause of customer incidents.
+
+What you bring
+- 5+ years of professional experience with Java.
+- Good knowledge of Spring Boot and relational databases.
+- Some experience with Kafka or a similar messaging system.
+- Fluent English; German is a plus.
+
+Eligibility
+This is a full-time employee position based in Germany. You must already have the legal right to work in Germany, as a citizen or with a valid residence and work permit. We are not able to sponsor work permits or visas, and we cannot help with relocation.
+
+Benefits
+- 30 days of paid vacation per year.
+- A public-transport pass and a home-office allowance.
+- A yearly budget for conferences and courses.

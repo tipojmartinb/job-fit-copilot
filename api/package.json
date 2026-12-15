@@ -22,6 +22,7 @@
     "extract:fixtures": "npm run build && node dist/scripts/extract-fixtures.js",
     "ingest:cv": "npm run build && node dist/scripts/ingest-cv.js",
     "match:fixtures": "npm run build && node dist/scripts/match-fixtures.js",
+    "eval": "npm run build && node dist/scripts/eval.js",
     "lint": "oxlint --type-aware src/ test/",
     "test": "vitest run",
     "test:watch": "vitest",

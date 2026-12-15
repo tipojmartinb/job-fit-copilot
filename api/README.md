@@ -220,6 +220,30 @@ npm run match:fixtures -- us-only-node-fintech --details # one fixture, with per
 
 Makes real Gemini calls (free tier): 3 per fixture (extraction, one batch of query embeddings, one judgment); synthetic data only. Prints one row per fixture (flags, `covered/partial/missing`, `scorePct`, recommendation) and checks the documented expectations (`src/matching/fixture-checks.ts`): the `us-*` fixtures must raise a `us_only` or `work_authorization` blocker and `skip`; the `latam-*` fixtures no blocker; `backend-node-est-hours` a `timezone_overlap` flag. It exits non-zero on a mismatch or a failed call. Options: `--candidate <label-or-id>` (default `synthetic-alex`), `--keep` (keep the created jobs and matches; by default they are deleted at the end), `--details`.
 
+## Evals (Day 6)
+
+`npm run eval` measures how the pipeline (extraction, then match) behaves on the synthetic job fixtures, for the **synthetic candidate only** (`synthetic-alex`; the real CV is never used). It makes real Gemini calls (about 3 per fixture, free tier) and needs the database and the candidate ingested as in "Real run on the fixtures" above (Argentina, authorized AR, UTC-3; the script checks it).
+
+```bash
+docker compose up -d --wait                  # from the repository root
+npm run eval                                 # every fixture
+npm run eval -- --fixture work-auth-germany-backend            # one fixture (repeat --fixture for more)
+npm run eval -- --json out/report.json --min-recommendation 60 # other report path / thresholds
+```
+
+Fixtures: `test/fixtures/jobs/*.txt` and `test/fixtures/jobs/eval/*.txt` (synthetic postings modeled on real ones, never copied); `extract:fixtures` and `match:fixtures` only read the Day 2 set in `test/fixtures/jobs/`. Each has `<name>.expected.json` (extraction key facts) and `<name>.eval.json` (expected outcome): `recommendation` (a value or a list of acceptable ones; omitted means not measured) and `flags`, the exact list of flags the match must raise (`code`, optional `severity`; unlisted flags must not be raised).
+
+How to read the report: per fixture, `PASS` / `FAIL` for the recommendation and for each flag (a flag raised but not expected is a `FAIL`), then the aggregate. Only these **deterministic checks** decide the result:
+
+| Check | Default threshold | Option |
+| --- | --- | --- |
+| Flags: precision and recall over (code, severity) | 100% | `--min-flags <0-100>` |
+| Recommendation accuracy | 80% | `--min-recommendation <0-100>` |
+
+The covered / partial / missing verdicts and the score are printed as **INDICATIVE** and the extraction key facts as informational: neither ever changes the result. The report also prints the configured model chain (`GEMINI_MODEL`, then `GEMINI_FALLBACK_MODELS`, names only) and the models that actually answered, per fixture and in total. **Results depend on the model**: compare runs only when the same model(s) answered (ADR-027).
+
+Exit code: `0` thresholds met, `1` not met, `2` the run could not be completed (bad arguments or fixtures, candidate missing, LLM or database unavailable, quota). `--json <path>` writes the machine-readable report (default `data/eval-report.json`, inside the git-ignored `data/`). The jobs and matches created by a run are deleted at the end. The eval is not part of CI (it needs a Gemini key and quota); its pure logic is covered by unit tests (`src/scripts/eval-*.spec.ts`).
+
 ## Browser access (CORS) and list endpoints (Day 5)
 
 The web UI (`../web/`) calls this API directly from the browser (ADR-024), so the API sends CORS headers (ADR-025):

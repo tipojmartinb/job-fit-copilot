@@ -1,0 +1,5 @@
+{
+  "description": "EST business hours are 2 hours from UTC-3: an info timezone_overlap flag, no blocker. The stack matches the CV, so the recommendation is apply or apply_with_caveats.",
+  "recommendation": ["apply", "apply_with_caveats"],
+  "flags": [{ "code": "timezone_overlap", "severity": "info" }]
+}

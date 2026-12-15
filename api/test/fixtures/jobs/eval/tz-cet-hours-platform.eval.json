@@ -1,0 +1,5 @@
+{
+  "description": "Mandatory CET hours are 4 hours from UTC-3: a timezone_overlap warning. The stack fits, so the recommendation is apply or apply_with_caveats.",
+  "recommendation": ["apply", "apply_with_caveats"],
+  "flags": [{ "code": "timezone_overlap", "severity": "warning" }]
+}

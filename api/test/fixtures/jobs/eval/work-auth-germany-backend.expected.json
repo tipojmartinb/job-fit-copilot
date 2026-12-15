@@ -1,0 +1,16 @@
+{
+  "description": "Not US-only, but the role requires the right to work in Germany and offers no sponsorship: work_authorization must be raised.",
+  "fields": {
+    "workModel": "remote",
+    "employmentType": "employee",
+    "location.usOnly": [null, false],
+    "workAuthorization.required": true,
+    "workAuthorization.sponsorshipOffered": false,
+    "minYearsExperience": 5
+  },
+  "requirements": [
+    { "name": ["Java"], "importance": "required" },
+    { "name": ["Spring Boot"], "importance": "required" }
+  ],
+  "minRequirements": 3
+}

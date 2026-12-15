@@ -1,0 +1,5 @@
+{
+  "description": "Work authorization for Germany without sponsorship: a blocker, so skip. The role is not US-only.",
+  "recommendation": "skip",
+  "flags": [{ "code": "work_authorization", "severity": "blocker" }]
+}

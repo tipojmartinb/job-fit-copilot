@@ -1,0 +1,23 @@
+Senior Backend Engineer, Platform — Company F
+
+Company F runs a payments-orchestration platform for online marketplaces in Latin America. The platform team owns the services every other team builds on, and we are hiring a senior engineer to join it.
+
+What you will do
+- Build and operate backend services in Node.js, TypeScript and NestJS.
+- Design event-driven workflows on RabbitMQ with retries, dead-letter queues and idempotent consumers.
+- Model data in PostgreSQL and keep the busiest queries fast.
+- Run the services on Kubernetes and manage the infrastructure as code with Terraform.
+- Add tracing and dashboards so that incidents are short and well understood.
+
+What we are looking for
+- 8+ years of professional backend engineering experience.
+- Strong Node.js and TypeScript, ideally with NestJS.
+- Solid PostgreSQL skills.
+- Production experience with Kubernetes and Terraform.
+- Experience with message queues such as RabbitMQ or SQS.
+- Clear written English.
+
+Where and how
+This is a fully remote, full-time role. We hire in Argentina, Brazil, Chile, Colombia, Mexico and Uruguay, and we pay in US dollars through a local employer-of-record partner, so you can work from your own country.
+
+Our process is a short intro call, a technical conversation about a system you built, and a final chat with the team.

@@ -1,0 +1,17 @@
+{
+  "description": "Strong, clearly LATAM-eligible match for the synthetic candidate: no flags, the stack is in the CV.",
+  "fields": {
+    "workModel": "remote",
+    "location.usOnly": false,
+    "workAuthorization.required": [null, false],
+    "minYearsExperience": 8
+  },
+  "requirements": [
+    { "name": ["Node", "Node.js"], "importance": "required" },
+    { "name": ["TypeScript"], "importance": "required" },
+    { "name": ["PostgreSQL", "Postgres"], "importance": "required" },
+    { "name": ["Kubernetes"], "importance": "required" },
+    { "name": ["Terraform"], "importance": "required" }
+  ],
+  "minRequirements": 6
+}

@@ -1,0 +1,5 @@
+{
+  "description": "LATAM-eligible. The free-text 'overlapping local afternoons' cannot be read as a time zone, so timezone_unparsed (info) is expected (seen in the Day 4 real run). Go and AI API experience are missing from the CV, so the fit is partial.",
+  "recommendation": ["apply", "apply_with_caveats"],
+  "flags": [{ "code": "timezone_unparsed", "severity": "info" }]
+}

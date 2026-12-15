@@ -1,0 +1,17 @@
+{
+  "description": "Remote contractor role open to Europe and LATAM, with mandatory CET core hours (4 hours ahead of UTC-3): a timezone_overlap warning.",
+  "fields": {
+    "workModel": "remote",
+    "employmentType": "contractor",
+    "location.usOnly": [null, false],
+    "workAuthorization.required": [null, false],
+    "minYearsExperience": 5,
+    "timezone": "$notNull"
+  },
+  "requirements": [
+    { "name": ["Kubernetes"], "importance": "required" },
+    { "name": ["Terraform"], "importance": "required" },
+    { "name": ["Python"], "importance": "required" }
+  ],
+  "minRequirements": 5
+}
