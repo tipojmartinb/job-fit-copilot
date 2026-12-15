@@ -4,6 +4,7 @@ import type { MatchResult } from '@/lib/schemas';
 import { FlagList } from './FlagList';
 import { RequirementRow } from './RequirementRow';
 import { SummaryCard } from './SummaryCard';
+import { muted, primaryButton, secondaryButton, sectionHeading, subHeading, tone } from './ui';
 
 interface ResultViewProps {
   job: JobView;
@@ -26,41 +27,34 @@ export function ResultView({ job, match, onRunMatch, onClose, disabled }: Result
   ].filter((fact): fact is string => fact !== null);
 
   return (
-    <section aria-labelledby="result-heading" className="space-y-6">
-      <header>
+    <section aria-labelledby="result-heading" className="space-y-8">
+      <header className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
+        <div className="min-w-0">
+          <h2 id="result-heading" className={`text-2xl sm:text-3xl ${sectionHeading}`}>
+            {posting.title}
+            {posting.company !== null ? (
+              <span className={`font-normal ${muted}`}> · {posting.company}</span>
+            ) : null}
+          </h2>
+          {facts.length > 0 ? (
+            <p className={`mt-1.5 text-sm ${muted}`}>{facts.join(' · ')}</p>
+          ) : null}
+        </div>
         {onClose !== undefined ? (
-          <button
-            type="button"
-            onClick={onClose}
-            className="float-right ml-4 rounded-md border border-zinc-300 px-3 py-1 text-sm hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800"
-          >
+          <button type="button" onClick={onClose} className={secondaryButton}>
             Hide result
           </button>
-        ) : null}
-        <h2 id="result-heading" className="text-2xl font-semibold">
-          {posting.title}
-          {posting.company !== null ? (
-            <span className="font-normal text-zinc-600 dark:text-zinc-400">
-              {' '}
-              · {posting.company}
-            </span>
-          ) : null}
-        </h2>
-        {facts.length > 0 ? (
-          <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
-            {facts.join(' · ')}
-          </p>
         ) : null}
       </header>
 
       {match === null ? (
-        <div className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200">
+        <div className={`rounded-3xl border p-5 sm:p-6 ${tone.amber}`}>
           <p>No match is stored for this job and the selected candidate.</p>
           <button
             type="button"
             onClick={onRunMatch}
             disabled={disabled}
-            className="mt-3 rounded-md bg-zinc-900 px-4 py-2 font-medium text-white disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900"
+            className={`mt-4 ${primaryButton}`}
           >
             Run match
           </button>
@@ -69,15 +63,15 @@ export function ResultView({ job, match, onRunMatch, onClose, disabled }: Result
         <>
           <SummaryCard summary={match.summary} meta={match.meta} />
           <div>
-            <h3 className="mb-3 text-lg font-semibold">Flags</h3>
+            <h3 className={`mb-3 ${subHeading}`}>Flags</h3>
             <FlagList flags={match.flags} />
           </div>
           <div>
-            <h3 className="mb-3 text-lg font-semibold">
+            <h3 className={`mb-3 ${subHeading}`}>
               Requirements ({match.requirements.length})
             </h3>
             {match.requirements.length === 0 ? (
-              <p className="text-zinc-600 dark:text-zinc-400">
+              <p className={muted}>
                 No requirements were extracted from this posting.
               </p>
             ) : (

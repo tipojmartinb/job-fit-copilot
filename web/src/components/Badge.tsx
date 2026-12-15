@@ -16,22 +16,23 @@ function Badge({ icon, className, children, testId }: BadgeProps) {
   return (
     <span
       data-testid={testId}
-      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-sm font-medium ${className}`}
+      className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-0.5 text-sm font-semibold ${className}`}
     >
-      <span aria-hidden="true">{icon}</span>
+      <span aria-hidden="true" className="w-4 text-center">{icon}</span>
       {children}
     </span>
   );
 }
 
 const GREEN =
-  'border-emerald-300 bg-emerald-50 text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-200';
+  'border-emerald-300 bg-emerald-50 text-emerald-900 dark:border-emerald-400/40 dark:bg-emerald-400/15 dark:text-emerald-100';
 const AMBER =
-  'border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200';
+  'border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-400/40 dark:bg-amber-400/15 dark:text-amber-100';
 const RED =
-  'border-red-300 bg-red-50 text-red-900 dark:border-red-800 dark:bg-red-950 dark:text-red-200';
-const BLUE =
-  'border-sky-300 bg-sky-50 text-sky-900 dark:border-sky-800 dark:bg-sky-950 dark:text-sky-200';
+  'border-red-300 bg-red-50 text-red-900 dark:border-red-400/40 dark:bg-red-400/15 dark:text-red-100';
+/** Info is neutral on purpose: violet is the accent, not a status. */
+const SLATE =
+  'border-slate-300 bg-slate-100 text-slate-800 dark:border-slate-300/30 dark:bg-slate-300/15 dark:text-slate-100';
 
 const VERDICT: Record<Verdict, { label: string; icon: string; className: string }> = {
   covered: { label: 'Covered', icon: '✓', className: GREEN },
@@ -42,7 +43,7 @@ const VERDICT: Record<Verdict, { label: string; icon: string; className: string 
 const SEVERITY: Record<Severity, { label: string; icon: string; className: string }> = {
   blocker: { label: 'Blocker', icon: '✕', className: RED },
   warning: { label: 'Warning', icon: '▲', className: AMBER },
-  info: { label: 'Info', icon: 'ℹ', className: BLUE },
+  info: { label: 'Info', icon: 'i', className: SLATE },
 };
 
 const RECOMMENDATION: Record<
@@ -81,7 +82,7 @@ export function RecommendationBadge({
   return (
     <span
       data-testid="recommendation"
-      className={`inline-flex items-center gap-2 rounded-lg border px-3 py-1 text-lg font-semibold ${className}`}
+      className={`inline-flex items-center gap-2 rounded-full border px-5 py-1.5 text-xl font-semibold ${className}`}
     >
       <span aria-hidden="true">{icon}</span>
       {label}

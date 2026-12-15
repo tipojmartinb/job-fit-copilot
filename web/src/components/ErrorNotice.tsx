@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { tone } from './ui';
 
 interface ErrorNoticeProps {
   message: string;
@@ -11,17 +12,25 @@ export function ErrorNotice({ message, details = [], children }: ErrorNoticeProp
   return (
     <div
       role="alert"
-      className="rounded-lg border border-red-300 bg-red-50 p-4 text-red-900 dark:border-red-800 dark:bg-red-950 dark:text-red-200"
+      className={`flex gap-3 rounded-2xl border p-4 sm:p-5 ${tone.red}`}
     >
-      <p className="font-medium">{message}</p>
-      {details.length > 0 ? (
-        <ul className="mt-1 list-inside list-disc text-sm">
-          {details.map((detail, position) => (
-            <li key={position}>{detail}</li>
-          ))}
-        </ul>
-      ) : null}
-      {children}
+      <span
+        aria-hidden="true"
+        className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full bg-red-600 text-sm font-bold text-white"
+      >
+        !
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="font-medium">{message}</p>
+        {details.length > 0 ? (
+          <ul className="mt-1 list-inside list-disc text-sm">
+            {details.map((detail, position) => (
+              <li key={position}>{detail}</li>
+            ))}
+          </ul>
+        ) : null}
+        {children}
+      </div>
     </div>
   );
 }

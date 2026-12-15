@@ -7,6 +7,16 @@ import {
   POSTING_MIN_CHARS,
   checkPosting,
 } from '@/lib/validation';
+import { Spinner } from './Spinner';
+import {
+  card,
+  field,
+  fieldLabel,
+  muted,
+  primaryButton,
+  secondaryButton,
+  tone,
+} from './ui';
 
 export type CandidatesStatus = 'loading' | 'ready' | 'error';
 
@@ -26,10 +36,6 @@ interface JobFormProps {
   progress: string | null;
 }
 
-const fieldClass =
-  'w-full rounded-md border border-zinc-300 bg-white px-3 py-2 text-base shadow-sm disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-900';
-const buttonClass =
-  'rounded-md px-4 py-2 font-medium disabled:cursor-not-allowed disabled:opacity-50';
 
 export function JobForm({
   candidates,
@@ -58,32 +64,36 @@ export function JobForm({
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-5" noValidate>
+    <form onSubmit={handleSubmit} className={`space-y-6 p-5 sm:p-8 ${card}`} noValidate>
       <div>
         {candidatesStatus === 'loading' ? (
-          <p role="status" className="text-zinc-600 dark:text-zinc-400">
+          <p role="status" className={`flex items-center gap-2 ${muted}`}>
+            <Spinner />
             Loading candidates…
           </p>
         ) : null}
         {candidatesStatus === 'error' ? (
-          <div role="alert" className="rounded-md border border-red-300 bg-red-50 p-3 text-red-900 dark:border-red-800 dark:bg-red-950 dark:text-red-200">
+          <div
+            role="alert"
+            className={`rounded-2xl border p-4 ${tone.red}`}
+          >
             <p>{candidatesError}</p>
             <button
               type="button"
               onClick={onReloadCandidates}
-              className="mt-2 underline"
+              className={`mt-3 ${secondaryButton}`}
             >
               Reload candidates
             </button>
           </div>
         ) : null}
         {candidatesStatus === 'ready' && candidates.length === 0 ? (
-          <div className="rounded-md border border-amber-300 bg-amber-50 p-3 text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200">
+          <div className={`rounded-2xl border p-4 ${tone.amber}`}>
             <p>
               No CV has been loaded yet. Load one with the CLI from the{' '}
               <code>api/</code> directory, then reload:
             </p>
-            <pre className="mt-2 overflow-x-auto rounded bg-black/5 p-2 text-sm dark:bg-white/10">
+            <pre className="mt-3 overflow-x-auto rounded-xl bg-black/10 p-3 text-sm dark:bg-black/30">
               <code>
                 npm run ingest:cv -- data/my-cv.txt --label me --redact
                 &quot;Your Full Name&quot; --country AR --authorized AR
@@ -93,7 +103,7 @@ export function JobForm({
             <button
               type="button"
               onClick={onReloadCandidates}
-              className="mt-2 underline"
+              className={`mt-3 ${secondaryButton}`}
             >
               Reload candidates
             </button>
@@ -101,34 +111,50 @@ export function JobForm({
         ) : null}
         {candidates.length > 0 ? (
           <>
-            <label htmlFor={`${id}-candidate`} className="mb-1 block font-medium">
+            <label htmlFor={`${id}-candidate`} className={fieldLabel}>
               Candidate
             </label>
-            <select
-              id={`${id}-candidate`}
-              className={fieldClass}
-              value={candidateId}
-              disabled={running}
-              onChange={(event) => onCandidateChange(event.target.value)}
-            >
-              {candidates.map((candidate) => (
-                <option key={candidate.id} value={candidate.id}>
-                  {candidate.label} ({candidate.evidenceCount} evidence{' '}
-                  {candidate.evidenceCount === 1 ? 'item' : 'items'})
-                </option>
-              ))}
-            </select>
+            <div className="relative">
+              <select
+                id={`${id}-candidate`}
+                className={`${field} min-h-11 appearance-none pr-11`}
+                value={candidateId}
+                disabled={running}
+                onChange={(event) => onCandidateChange(event.target.value)}
+              >
+                {candidates.map((candidate) => (
+                  <option key={candidate.id} value={candidate.id}>
+                    {candidate.label} ({candidate.evidenceCount} evidence{' '}
+                    {candidate.evidenceCount === 1 ? 'item' : 'items'})
+                  </option>
+                ))}
+              </select>
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 20 20"
+                fill="none"
+                className="pointer-events-none absolute top-1/2 right-4 size-4 -translate-y-1/2 text-violet-700 dark:text-violet-300"
+              >
+                <path
+                  d="M5 7.5l5 5 5-5"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            </div>
           </>
         ) : null}
       </div>
 
       <div>
-        <label htmlFor={`${id}-text`} className="mb-1 block font-medium">
+        <label htmlFor={`${id}-text`} className={fieldLabel}>
           Job posting
         </label>
         <textarea
           id={`${id}-text`}
-          className={`${fieldClass} min-h-56 font-mono text-sm`}
+          className={`${field} min-h-64 resize-y font-sans leading-relaxed`}
           value={text}
           disabled={running}
           aria-invalid={showProblem}
@@ -138,42 +164,60 @@ export function JobForm({
           onChange={(event) => onTextChange(event.target.value)}
           placeholder="Paste the full text of the job posting here"
         />
-        <p
-          id={counterId}
-          className="mt-1 text-sm tabular-nums text-zinc-600 dark:text-zinc-400"
-        >
-          {check.length} / {POSTING_MAX_CHARS} characters (minimum{' '}
-          {POSTING_MIN_CHARS})
-        </p>
-        {showProblem ? (
+        <div className="mt-2 flex flex-wrap items-start justify-between gap-x-4 gap-y-1 text-sm">
+          {showProblem ? (
+            <p
+              id={problemId}
+              className="flex items-start gap-1.5 font-medium text-red-800 dark:text-red-200"
+            >
+              <span aria-hidden="true">▲</span>
+              <span>{check.message}</span>
+            </p>
+          ) : null}
           <p
-            id={problemId}
-            className="mt-1 text-sm text-red-800 dark:text-red-300"
+            id={counterId}
+            className={`ml-auto tabular-nums ${
+              showProblem ? 'font-medium text-red-800 dark:text-red-200' : muted
+            }`}
           >
-            {check.message}
+            {check.length} / {POSTING_MAX_CHARS} characters (minimum{' '}
+            {POSTING_MIN_CHARS})
           </p>
-        ) : null}
+        </div>
       </div>
 
       <div className="flex flex-wrap items-center gap-3">
         <button
           type="submit"
           disabled={!canSubmit}
-          className={`${buttonClass} bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900`}
+          className={`${primaryButton} w-full sm:w-auto`}
         >
+          {running ? <Spinner className="size-5" /> : null}
           {running ? 'Analyzing…' : 'Analyze'}
         </button>
         {running ? (
           <button
             type="button"
             onClick={onCancel}
-            className={`${buttonClass} border border-zinc-400 dark:border-zinc-600`}
+            className={`${secondaryButton} min-h-11 w-full sm:w-auto`}
           >
             Cancel
           </button>
         ) : null}
-        <div role="status" aria-live="polite" className="text-sm text-zinc-700 dark:text-zinc-300">
-          {running && progress !== null ? progress : null}
+        <div
+          role="status"
+          aria-live="polite"
+          className="text-sm text-violet-900 dark:text-violet-100"
+        >
+          {running && progress !== null ? (
+            <span className="inline-flex items-center gap-2 rounded-full bg-violet-100 px-4 py-1.5 font-medium dark:bg-violet-400/20">
+              <span
+                aria-hidden="true"
+                className="size-2 rounded-full bg-violet-600 motion-safe:animate-pulse dark:bg-violet-300"
+              />
+              {progress}
+            </span>
+          ) : null}
         </div>
       </div>
     </form>

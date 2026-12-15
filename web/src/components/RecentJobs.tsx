@@ -1,4 +1,5 @@
 import type { JobSummary } from '@/lib/schemas';
+import { itemCard, muted, secondaryButton, sectionHeading, tone } from './ui';
 
 export type RecentJobsStatus = 'loading' | 'ready' | 'error';
 
@@ -30,55 +31,105 @@ export function RecentJobs({
   return (
     <section aria-labelledby="recent-heading">
       <div className="flex items-center justify-between gap-3">
-        <h2 id="recent-heading" className="text-xl font-semibold">
+        <h2 id="recent-heading" className={sectionHeading}>
           Recent analyses
         </h2>
         <button
           type="button"
           onClick={onRefresh}
-          className="rounded-md border border-zinc-400 px-3 py-1 text-sm dark:border-zinc-600"
+          className={secondaryButton}
         >
           Refresh
         </button>
       </div>
       {status === 'loading' ? (
-        <p role="status" className="mt-3 text-zinc-600 dark:text-zinc-400">
-          Loading recent analyses…
-        </p>
+        <div className="mt-4 space-y-3">
+          <p role="status" className={muted}>
+            Loading recent analyses…
+          </p>
+          <div aria-hidden="true" className="space-y-3">
+            {[0, 1].map((position) => (
+              <div
+                key={position}
+                className="h-[4.5rem] rounded-2xl bg-violet-100/70 motion-safe:animate-pulse dark:bg-white/[0.06]"
+              />
+            ))}
+          </div>
+        </div>
       ) : null}
       {status === 'error' ? (
-        <p role="alert" className="mt-3 text-red-800 dark:text-red-300">
-          {error}
-        </p>
+        <div
+          role="alert"
+          className={`mt-4 flex items-start gap-3 rounded-2xl border p-4 ${tone.red}`}
+        >
+          <span aria-hidden="true" className="font-bold">
+            !
+          </span>
+          <p>{error}</p>
+        </div>
       ) : null}
       {status === 'ready' && jobs.length === 0 ? (
-        <p className="mt-3 text-zinc-600 dark:text-zinc-400">
+        <p
+          className={`mt-4 rounded-2xl border border-dashed border-violet-300 px-5 py-8 text-center dark:border-white/20 ${muted}`}
+        >
           No analyses yet. Paste a posting above to start.
         </p>
       ) : null}
       {jobs.length > 0 ? (
-        <ul className="mt-3 space-y-2">
-          {jobs.map((job) => (
-            <li key={job.id}>
-              <button
-                type="button"
-                disabled={disabled}
-                aria-current={job.id === selectedJobId ? 'true' : undefined}
-                onClick={() => onSelect(job.id)}
-                className={`w-full rounded-lg border p-3 text-left disabled:opacity-60 ${
-                  job.id === selectedJobId
-                    ? 'border-sky-500 bg-sky-50 dark:bg-sky-950/40'
-                    : 'border-zinc-200 bg-white hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900 dark:hover:bg-zinc-800'
-                }`}
-              >
-                <span className="block font-medium">{job.title}</span>
-                <span className="block text-sm text-zinc-600 dark:text-zinc-400">
-                  {job.company ?? 'Company not stated'} ·{' '}
-                  {dateFormat.format(new Date(job.createdAt))}
-                </span>
-              </button>
-            </li>
-          ))}
+        <ul className="mt-4 space-y-3">
+          {jobs.map((job) => {
+            const selected = job.id === selectedJobId;
+            return (
+              <li key={job.id}>
+                <button
+                  type="button"
+                  disabled={disabled}
+                  aria-current={selected ? 'true' : undefined}
+                  onClick={() => onSelect(job.id)}
+                  className={`group flex min-h-[4.5rem] w-full items-center gap-4 p-4 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-60 sm:px-5 ${
+                    selected
+                      ? 'rounded-2xl border border-violet-500 bg-violet-50 ring-1 ring-violet-500 dark:border-violet-400 dark:bg-violet-500/20 dark:ring-violet-400'
+                      : `${itemCard} enabled:hover:border-violet-300 enabled:hover:bg-violet-50/70 dark:enabled:hover:border-white/25 dark:enabled:hover:bg-white/10`
+                  }`}
+                >
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-semibold text-zinc-900 dark:text-white">
+                      {job.title}
+                    </span>
+                    <span
+                      className={`mt-0.5 flex flex-wrap items-baseline gap-x-3 text-sm ${muted}`}
+                    >
+                      <span className="font-medium text-zinc-700 dark:text-zinc-100">
+                        {job.company ?? 'Company not stated'}
+                      </span>
+                      {' '}
+                      <time dateTime={job.createdAt}>
+                        {dateFormat.format(new Date(job.createdAt))}
+                      </time>
+                    </span>
+                  </span>
+                  <svg
+                    aria-hidden="true"
+                    viewBox="0 0 20 20"
+                    fill="none"
+                    className={`size-5 shrink-0 transition-transform motion-safe:group-enabled:group-hover:translate-x-0.5 ${
+                      selected
+                        ? 'text-violet-700 dark:text-violet-200'
+                        : 'text-violet-500 dark:text-violet-300'
+                    }`}
+                  >
+                    <path
+                      d="M7.5 4.5l5.5 5.5-5.5 5.5"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                </button>
+              </li>
+            );
+          })}
         </ul>
       ) : null}
     </section>

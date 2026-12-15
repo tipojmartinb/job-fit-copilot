@@ -1,8 +1,13 @@
 @import "tailwindcss";
 
 :root {
-  --background: #fafafa;
+  color-scheme: light;
+  --background: #ffffff;
   --foreground: #18181b;
+  /* Light: soft lavender fading to white. */
+  --page-gradient:
+    radial-gradient(60rem 28rem at 50% -6rem, rgb(196 181 253 / 0.55), transparent 70%),
+    linear-gradient(180deg, #ede9fe 0%, #f5f3ff 38%, #ffffff 100%);
 }
 
 @theme inline {
@@ -16,19 +21,49 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: #09090b;
-    --foreground: #fafafa;
+    color-scheme: dark;
+    --background: #0a0a0f;
+    --foreground: #f5f3ff;
+    /* Dark: a purple glow at the top fading to near-black. */
+    --page-gradient:
+      radial-gradient(64rem 30rem at 50% -8rem, rgb(139 92 246 / 0.45), transparent 70%),
+      linear-gradient(180deg, #3b0764 0%, #1e1040 30%, #0f0a1f 65%, #0a0a0f 100%);
   }
 }
 
 body {
-  background: var(--background);
+  background-color: var(--background);
+  background-image: var(--page-gradient);
+  background-repeat: no-repeat;
+  background-attachment: fixed;
   color: var(--foreground);
   font-family: var(--font-sans);
 }
 
+::selection {
+  background: rgb(139 92 246 / 0.35);
+}
+
 /* Visible keyboard focus for every interactive element. */
 :focus-visible {
-  outline: 2px solid #0284c7;
+  outline: 2px solid #7c3aed;
   outline-offset: 2px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :focus-visible {
+    outline-color: #c4b5fd;
+  }
+}
+
+/* Respect the "reduce motion" setting: no animation, no timed transitions. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

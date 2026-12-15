@@ -15,6 +15,8 @@ import { ErrorNotice } from './ErrorNotice';
 import { JobForm, type CandidatesStatus } from './JobForm';
 import { RecentJobs, type RecentJobsStatus } from './RecentJobs';
 import { ResultView } from './ResultView';
+import { BrandMark } from './BrandMark';
+import { muted, secondaryButton, sectionHeading, tone } from './ui';
 
 interface ShownError {
   message: string;
@@ -199,17 +201,22 @@ export function AnalyzerApp({ client = api }: { client?: ApiClient }) {
   const selectedJobId = result?.job.id ?? null;
 
   return (
-    <div className="mx-auto w-full max-w-4xl space-y-10 px-4 py-8 sm:px-6">
-      <header>
-        <h1 className="text-3xl font-bold">Job Fit Copilot</h1>
-        <p className="mt-1 text-zinc-600 dark:text-zinc-400">
-          Paste a job posting to see how well your CV covers it, with the
-          evidence behind every verdict.
-        </p>
+    <div className="mx-auto w-full max-w-4xl space-y-10 px-4 py-8 sm:space-y-12 sm:px-6 sm:py-14">
+      <header className="flex items-center gap-4">
+        <BrandMark />
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-zinc-900 sm:text-4xl dark:text-white">
+            Job Fit Copilot
+          </h1>
+          <p className={`mt-1 max-w-xl text-sm sm:text-base ${muted}`}>
+            Paste a job posting to see how well your CV covers it, with the
+            evidence behind every verdict.
+          </p>
+        </div>
       </header>
 
       <section aria-labelledby="new-heading">
-        <h2 id="new-heading" className="mb-4 text-xl font-semibold">
+        <h2 id="new-heading" className={`mb-4 ${sectionHeading}`}>
           New analysis
         </h2>
         <JobForm
@@ -232,8 +239,12 @@ export function AnalyzerApp({ client = api }: { client?: ApiClient }) {
       </section>
 
       {notice !== null ? (
-        <p role="status" className="text-zinc-700 dark:text-zinc-300">
-          {notice}
+        <p
+          role="status"
+          className={`flex items-start gap-3 rounded-2xl border px-4 py-3 ${tone.violet}`}
+        >
+          <span aria-hidden="true">ℹ</span>
+          <span>{notice}</span>
         </p>
       ) : null}
       {error !== null ? (
@@ -243,7 +254,7 @@ export function AnalyzerApp({ client = api }: { client?: ApiClient }) {
               type="button"
               disabled={busy}
               onClick={() => void handleRunMatch(error.retryJob!)}
-              className="mt-3 rounded-md border border-red-400 px-3 py-1 text-sm disabled:opacity-50"
+              className={`mt-3 ${secondaryButton}`}
             >
               Retry the match
             </button>
