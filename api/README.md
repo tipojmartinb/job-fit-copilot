@@ -9,15 +9,15 @@ Backend of **Job Fit Copilot**, an LLM-powered tool that analyzes job postings a
 - Match each requirement to CV evidence by vector search; an LLM judges coverage (covered / partial / missing) citing the evidence.
 - Flag blockers such as US-only roles, work-authorization requirements and incompatible hours.
 
-## Planned stack
+## Stack
 
-NestJS, TypeScript (strict), TypeORM (raw SQL for vector operations), Postgres + pgvector, Google Gemini (generation and embeddings), Docker Compose for local runs.
+NestJS 12, TypeScript (strict, ESM), Zod, TypeORM (raw SQL for vector operations), Postgres 17 + pgvector, Google Gemini (generation and embeddings), Vitest, Docker Compose for local runs.
 
 ## Status
 
-**Day 5 — API side complete** (the UI itself lives in `../web/`). Day 5 added CORS for one configured origin (`WEB_ORIGIN`, ADR-025) and the two list endpoints the UI needs, `GET /profile` and `GET /jobs`. Day 1: NestJS 12 scaffold, environment validation (Zod, fail fast), TypeORM connection to Postgres, `GET /health` (Terminus, database ping), `LlmModule` (Gemini text generation and embeddings behind dependency injection, typed `LlmError`) and a smoke test against the real API. Day 2: schema-validated structured output (`LlmService.generateJson` with bounded retries and one repair attempt), job requirement extraction (`JobsModule`: `POST /jobs`, `GET /jobs/:id`), the `jobs` table through TypeORM migrations, a grounding check on verbatim quotes, and 5 synthetic fixtures with a real-run script. Day 3: CV ingestion (`ProfileModule`): PII redaction (ADR-020), chunking into self-contained evidence items, embeddings with task types, `candidates` and `evidence` tables with `vector(3072)` and exact cosine search (ADR-019), `/profile/*` endpoints and the `npm run ingest:cv` CLI, verified with the real free-tier Gemini on a synthetic CV. Day 4: matching (`MatchingModule`): `POST /jobs/:jobId/match` (retrieval, one batched LLM judgment with validated citations, deterministic flags, score and recommendation, stored in `matches`) and `GET /jobs/:jobId/match?candidateId=` (latest stored result), candidate attributes (`PATCH /profile/:candidateId`), and `npm run match:fixtures`, verified with the real free-tier Gemini on the synthetic CV and fixtures (ADR-021 to ADR-023).
+**MVP feature-complete on the API side (Days 1–6; Day 7 is documentation).** Day 6 added the model fallback (`GEMINI_FALLBACK_MODELS`, ADR-026) and the evals (`npm run eval`, ADR-027): last full run on 8 synthetic fixtures with `gemini-3.5-flash-lite`: recommendation 8/8, flags precision 100% and recall 100% (TP 7, FP 0, FN 0), extraction key facts 7/8 (informational), verdicts indicative; see [Evals](#evals-day-6). The UI itself lives in `../web/` (Day 5). Next, optionally: analyze a posting from a link (T8, not started; LinkedIn excluded by design). Day 5 added CORS for one configured origin (`WEB_ORIGIN`, ADR-025) and the two list endpoints the UI needs, `GET /profile` and `GET /jobs`. Day 1: NestJS 12 scaffold, environment validation (Zod, fail fast), TypeORM connection to Postgres, `GET /health` (Terminus, database ping), `LlmModule` (Gemini text generation and embeddings behind dependency injection, typed `LlmError`) and a smoke test against the real API. Day 2: schema-validated structured output (`LlmService.generateJson` with bounded retries and one repair attempt), job requirement extraction (`JobsModule`: `POST /jobs`, `GET /jobs/:id`), the `jobs` table through TypeORM migrations, a grounding check on verbatim quotes, and 5 synthetic fixtures with a real-run script. Day 3: CV ingestion (`ProfileModule`): PII redaction (ADR-020), chunking into self-contained evidence items, embeddings with task types, `candidates` and `evidence` tables with `vector(3072)` and exact cosine search (ADR-019), `/profile/*` endpoints and the `npm run ingest:cv` CLI, verified with the real free-tier Gemini on a synthetic CV. Day 4: matching (`MatchingModule`): `POST /jobs/:jobId/match` (retrieval, one batched LLM judgment with validated citations, deterministic flags, score and recommendation, stored in `matches`) and `GET /jobs/:jobId/match?candidateId=` (latest stored result), candidate attributes (`PATCH /profile/:candidateId`), and `npm run match:fixtures`, verified with the real free-tier Gemini on the synthetic CV and fixtures (ADR-021 to ADR-023).
 
-## Planned API (draft)
+## API
 
 - `POST /jobs` — submit a posting, extract requirements (implemented, see [Jobs API](#jobs-api-day-2)).
 - `GET /jobs/:id` — job with its requirements (implemented).
@@ -113,7 +113,7 @@ npm run extract:fixtures              # all 5 fixtures, real Gemini calls (free 
 npm run extract:fixtures -- us-only-node-fintech   # only the named fixtures
 ```
 
-Runs the real extraction (no database) over the synthetic postings in `test/fixtures/jobs/` and prints one row per fixture (`usOnly`, work authorization, work model, employment type, minimum years, number of requirements, dropped requirements, match with `<name>.expected.json`). It exits non-zero if any expected key fact does not match or a call fails, and lists the mismatches. The `.expected.json` files hold only the key facts (dotted field paths, allowed values, expected requirements) and are meant to be reused as ground truth for the Day 6 evals. The postings are synthetic ("Company A", ...), not real text.
+Runs the real extraction (no database) over the synthetic postings in `test/fixtures/jobs/` and prints one row per fixture (`usOnly`, work authorization, work model, employment type, minimum years, number of requirements, dropped requirements, match with `<name>.expected.json`). It exits non-zero if any expected key fact does not match or a call fails, and lists the mismatches. The `.expected.json` files hold only the key facts (dotted field paths, allowed values, expected requirements) and are also used as informational ground truth by `npm run eval` (Day 6). The postings are synthetic ("Company A", ...), not real text.
 
 ## CV ingestion API (Day 3)
 
@@ -233,6 +233,8 @@ npm run eval -- --json out/report.json --min-recommendation 60 # other report pa
 
 Fixtures: `test/fixtures/jobs/*.txt` and `test/fixtures/jobs/eval/*.txt` (synthetic postings modeled on real ones, never copied); `extract:fixtures` and `match:fixtures` only read the Day 2 set in `test/fixtures/jobs/`. Each has `<name>.expected.json` (extraction key facts) and `<name>.eval.json` (expected outcome): `recommendation` (a value or a list of acceptable ones; omitted means not measured) and `flags`, the exact list of flags the match must raise (`code`, optional `severity`; unlisted flags must not be raised).
 
+Last full run (2026-12-15, 8 fixtures, `gemini-3.5-flash-lite` answered every call; the fallback chain was not triggered): recommendation 8/8, flags precision 100% and recall 100% (TP 7, FP 0, FN 0), extraction key facts 7/8 (informational; mismatch on `tz-cet-hours-platform`). Synthetic candidate and fixtures only, so it is a regression check, not a statistical measure.
+
 How to read the report: per fixture, `PASS` / `FAIL` for the recommendation and for each flag (a flag raised but not expected is a `FAIL`), then the aggregate. Only these **deterministic checks** decide the result:
 
 | Check | Default threshold | Option |
@@ -309,7 +311,23 @@ curl -X POST localhost:3001/llm/embed -H 'Content-Type: application/json' \
 
 **Free tier warning:** Google may use content sent through the free tier to improve its models: do not send personal data or unredacted CV text. The free tier also has rate limits; a 429 means wait and retry.
 
+## Scripts
+
+| Script | What it does |
+| --- | --- |
+| `npm run start:dev` / `npm run start:prod` | Watch mode / run the compiled build (`dist/main`) |
+| `npm run build` | Compile with the Nest CLI |
+| `npm run lint` / `npm run format` | oxlint (type-aware) / Prettier |
+| `npm test` / `npm run test:e2e` / `npm run test:cov` | Unit tests / e2e tests (need the database) / unit tests with coverage |
+| `npm run migration:run` (also `:revert`, `:show`, `:generate`) | TypeORM migrations, see [Database migrations](#database-migrations) |
+| `npm run ingest:cv` | Ingest a CV text file (real Gemini embedding calls) |
+| `npm run extract:fixtures` / `npm run match:fixtures` | Real runs on the Day 2 synthetic fixtures (free tier) |
+| `npm run eval` | Evals on all synthetic fixtures (free tier), see [Evals](#evals-day-6) |
+| `npm run smoke:gemini` | Check the key and the configured models |
+
 ## How to test
+
+Last run: 720 unit tests passing in 36 files.
 
 ```bash
 npm test          # unit tests (no external services, no network: the Gemini client is faked)

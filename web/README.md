@@ -8,7 +8,7 @@ A single-page Next.js UI to paste a job posting, pick a candidate (a CV already 
 
 ## Status
 
-**Day 5 — complete.** One page (`src/app/page.tsx`) with:
+**Day 5 — complete; MVP feature-complete.** Later days changed the API (model fallback, evals) and the documentation, not the UI's behaviour; the interface was restyled afterwards (violet accent, light and dark themes, reduced-motion support) with behaviour and copy unchanged. 90 tests passing in 11 files at the last run. Optional next step: a link field next to the paste flow (T8, not started; LinkedIn links will be rejected by design with a "paste the text" message). One page (`src/app/page.tsx`) with:
 
 - a form: candidate selector (from `GET /profile`), a textarea with a live character counter (200–20000, enforced before submit), an **Analyze** button that runs `POST /jobs` then `POST /jobs/:id/match` with step-by-step progress (`aria-live`) and a **Cancel** option;
 - results: summary card (recommendation, score, counts, model, elapsed time), flags ordered blocker → warning → info with their quoted source, requirements ordered required first with verdict badges (text + icon + color), rationale and a collapsible **Evidence** list marking the cited items;
@@ -68,7 +68,8 @@ Next.js sends anonymous telemetry by default; set `NEXT_TELEMETRY_DISABLED=1` or
 src/
 ├── app/                page.tsx (renders <AnalyzerApp />), layout.tsx, globals.css
 ├── components/         AnalyzerApp (state + flow), JobForm, RecentJobs, ResultView,
-│                       SummaryCard, FlagList, RequirementRow, EvidenceList, Badge, ErrorNotice
+│                       SummaryCard, FlagList, RequirementRow, EvidenceList, Badge, ErrorNotice,
+│                       BrandMark, Spinner, ui.ts (shared class strings)
 ├── lib/
 │   ├── schemas.ts      Zod schemas of every API response (single file, mirrors api/)
 │   ├── api.ts          typed client + error mapping (ApiError kinds)

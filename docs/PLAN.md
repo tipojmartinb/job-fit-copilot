@@ -9,8 +9,8 @@ Scope: a working MVP in one week, at roughly 1.5–2 hours per day. Anything not
 - [x] **Day 3** — CV ingestion (PII redaction), evidence embeddings in pgvector (`POST /profile/cv`, `GET /profile/:id/evidence`, `POST /profile/:id/search`, `DELETE /profile/:id`, `npm run ingest:cv`, `candidates` and `evidence` tables; ADR-019, ADR-020).
 - [x] **Day 4** — Matching (vector search + LLM judgment with citations) and flags (`POST /jobs/:jobId/match`, `GET /jobs/:jobId/match?candidateId=`, `PATCH /profile/:candidateId`, `matches` table, deterministic flags and score, `npm run match:fixtures`; ADR-021 to ADR-023).
 - [x] **Day 5** — Minimal Next.js UI in `web/` (paste a posting, pick a candidate, analyze, see recommendation, flags and per-requirement verdicts with cited evidence, recent analyses), plus CORS for one configured origin and `GET /profile` / `GET /jobs` in the API; `web` job in CI (ADR-024, ADR-025).
-- [ ] **Day 6** — Evals with real postings + tests.
-- [ ] **Day 7** — README/AGENTS polish, publish readiness (push/publish is the author's decision).
+- [x] **Day 6** — Model fallback and evals. Fallback: optional `GEMINI_FALLBACK_MODELS`, tried after a model exhausts its retries on 429 / 5xx / 404, never for embeddings (ADR-026). Evals: `npm run eval` on 8 synthetic fixtures against the synthetic candidate; deterministic checks (flags precision/recall, recommendation accuracy) decide the exit code, verdicts are indicative (ADR-027). Last full run: recommendation 8/8, flags precision 100% and recall 100% (TP 7, FP 0, FN 0), extraction 7/8 informational, `gemini-3.5-flash-lite`; see [Evals (Day 6)](#evals-day-6).
+- [x] **Day 7** — README/AGENTS polish: recruiter-oriented root README, agent guide, per-app docs aligned with the code. Publishing (push, public repository) is the author's decision; README screenshots are added together with the author.
 
 ## Architecture
 
@@ -26,9 +26,9 @@ The browser calls the API directly: CORS allows only the configured `WEB_ORIGIN`
 
 NestJS modules: `LlmModule` (Gemini client, schema-validated output with bounded retries; implemented), `JobsModule` (requirement extraction and storage; implemented on Day 2), `ProfileModule` (CV ingestion and evidence search; implemented on Day 3), `MatchingModule` (retrieval, one batched LLM judgment, deterministic flags and score; implemented on Day 4). The web app (`web/`, Day 5) is one page: form, results, recent analyses.
 
-## Draft API
+## API
 
-This is a draft; it will be refined while building.
+Implemented endpoints; the dev-only `/llm/*` playground routes are described in `api/README.md`.
 
 | Method | Path | Purpose |
 | --- | --- | --- |
@@ -45,7 +45,7 @@ This is a draft; it will be refined while building.
 | `GET` | `/jobs` | Day 5, implemented. `200 { jobs: [{ id, title, company, createdAt }] }`, latest 20, newest first (title and company from the stored extraction; no posting text). For the UI's "Recent analyses". |
 | `GET` | `/health` | Liveness check (Day 1). |
 
-## Draft data model
+## Data model
 
 Implemented on Days 2–4.
 
@@ -99,20 +99,40 @@ With the configured `gemini-3.5-flash`, two fixtures went through in separate ru
 - `location { allowedRegions[], usOnly, notes }` and `workAuthorization { required, country, sponsorshipOffered }`: the inputs of the US-only and work-authorization flags.
 - `requirements[] { category (language | framework | database | cloud | practice | domain | soft | other), name, importance (required | preferred), minYears, quote }`. `quote` is a verbatim excerpt; requirements whose quote is not in the posting are dropped and counted in `meta.droppedUngrounded` (ADR-017).
 
-Day 2 result on the 5 synthetic fixtures with `gemini-3.5-flash` (`npm run extract:fixtures`, free tier): all 5 matched their expected key facts, 0 requirements dropped (see `api/test/fixtures/jobs/`). The fixtures are synthetic stand-ins; the real postings stay the Day 6 eval set.
+Day 2 result on the 5 synthetic fixtures with `gemini-3.5-flash` (`npm run extract:fixtures`, free tier): all 5 matched their expected key facts, 0 requirements dropped (see `api/test/fixtures/jobs/`). The fixtures are synthetic stand-ins modeled on real postings, never copied; Day 6 extended the set to 8 (see below).
 
-## Eval approach
+## Evals (Day 6)
 
-Quality of prompts is gated by evals on real postings, not by impressions.
+Quality of prompts is gated by evals, not by impressions (ADR-009, implemented as ADR-027). Deviation from the original idea: the committed fixtures are **synthetic** postings modeled on real ones (no third-party text is published), and the only candidate is the synthetic `synthetic-alex` (Argentina, authorized for AR, UTC-3); the real CV is never used by the evals.
 
-- Fixtures are real postings I analyzed during my job search.
-- LATAM-eligible (expected: no blocking flag): Kake, Webflow, Svitla, Velozient.
-- US-only (expected: US-only / work-authorization flag raised): Alkami, Lively.
-- Checks: extracted requirements conform to the schema; expected flags are raised or not raised; verdicts cite existing evidence items.
-- Run on every prompt change; record results in the repository.
+- 8 fixtures: 5 in `api/test/fixtures/jobs/` (Day 2) and 3 in `api/test/fixtures/jobs/eval/` (a work-authorization blocker without a US-only role, a time zone warning, a strong LATAM match). Each has `<name>.expected.json` (extraction key facts) and `<name>.eval.json` (expected recommendation, one value or a list of acceptable ones, and the exact set of expected flags).
+- `npm run eval` (in `api/`) runs the real extraction and match for each fixture. **Decides the exit code:** flags precision and recall (default 100%) and recommendation accuracy (default 80%). **Informational only:** per-requirement verdicts, the score and the extraction key facts. The report names the model chain and the model that answered each call.
+- Not part of CI (needs a Gemini key and quota); the comparison and report logic is unit-tested.
+
+Last full run (2026-12-15, `gemini-3.5-flash-lite` answered every call, free tier, about 12 minutes under rate limits):
+
+| Check | Result |
+| --- | --- |
+| Recommendation accuracy | 8/8 (threshold 80%) |
+| Flags precision / recall | 100% / 100%, TP 7, FP 0, FN 0 (threshold 100%) |
+| Extraction key facts | 7/8, informational (mismatch on `tz-cet-hours-platform`) |
+| Verdicts and score | indicative only |
+
+Caveats: synthetic candidate and fixtures, eight fixtures are a regression harness and not a statistical sample, results vary by model and run, and the fallback chain (unit-tested) was not triggered in this run.
 
 ## Phase 2 (not in the MVP)
 
 - JWT authentication.
 - Grounded cover-letter generation with an anti-hallucination check against CV evidence.
 - Deployment to Cloud Run.
+
+## Later
+
+Optional or deferred, in rough priority order:
+
+- **T8 — analyze a posting by link** (optional, not started). Server-side fetch of public https postings only (JSON-LD `JobPosting` first, then Greenhouse / Lever / Ashby public APIs, readable text last), SSRF-safe (https only, private, loopback and link-local ranges blocked also after redirects, size and time limits, no cookies), falling back to the paste flow. LinkedIn and other login-walled hosts are rejected by design with a "paste the text" message. Needs independent security verification.
+- README screenshots, taken together with the author.
+- Flags that read `location.allowedRegions`; fewer approximations in the time zone table (daylight saving time).
+- Store the model that answered (after a fallback) in `jobs` and `matches` instead of the configured one.
+- De-duplicate repeated `POST /jobs/:jobId/match` calls.
+- Phase 2 items above.

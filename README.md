@@ -1,37 +1,183 @@
 # Job Fit Copilot
 
-An LLM-powered tool that analyzes job postings against a CV and reports, with cited evidence, how well the candidate fits.
+Paste a job posting, pick a CV, and get an evidence-backed answer to "should I apply?": which requirements the CV covers, which it only partly covers, which are missing, and whether a blocker (US-only role, work authorization, incompatible hours) makes the role a non-starter.
 
-## What it does
+I built it from my own job search, where reading dozens of postings and checking each against my CV is slow and error-prone. It is also a portfolio project: a small, complete LLM application with schema-validated structured output, embeddings in pgvector, deterministic guardrails around the model, and evals that report their own limits.
 
-1. **Requirement extraction.** Given a job posting, an LLM extracts requirements (stack, years of experience, location, work authorization, modality, hours) as JSON that is validated against a schema.
-2. **Semantic matching.** The CV is split into evidence items, embedded, and stored in Postgres with pgvector. Each requirement is matched to the most similar CV evidence by vector search.
-3. **Coverage verdicts.** The LLM judges each requirement as `covered`, `partial` or `missing`, citing the CV evidence it relied on.
-4. **Red flags.** The tool flags blockers such as US-only roles, work-authorization requirements, and incompatible working hours.
+**Status:** MVP feature-complete (Days 1–7 of the plan), runs locally with Docker Compose, not deployed. Optional next step: analyze a posting from a link (see [Limitations and roadmap](#limitations-and-roadmap)).
 
-## Why it exists
+<!-- screenshots: added together with the owner -->
 
-I built it for my own job search: reading many postings and deciding which ones are worth applying to is repetitive and error-prone. It is also a portfolio project that shows shipped LLM features, embeddings and vector search, evals on real data, and a workflow where I direct AI coding agents and review their output.
+## How it works
+
+```mermaid
+flowchart LR
+    P["Job posting<br/>(pasted text)"] --> E["1. Extract requirements<br/>Gemini + Zod schema<br/>verbatim-quote grounding"]
+    CV["CV (plain text)"] --> R["PII redaction"] --> M["2. Chunk + embed<br/>Postgres + pgvector"]
+    E --> S["3. Per-requirement<br/>vector search (top 3)"]
+    M --> S
+    S --> J["4. ONE batched LLM judgment<br/>covered / partial / missing<br/>citations must be in the retrieved set"]
+    E --> F["5. Flags, score, recommendation<br/>deterministic code"]
+    J --> F
+    F --> O["Result: verdicts with cited evidence,<br/>flags, score, apply / caveats / skip"]
+```
+
+| Step | What happens | Where the trust comes from |
+| --- | --- | --- |
+| 1. Extract | The LLM turns the posting into JSON (stack, years, location, work authorization, modality, hours). | Zod schema is the single source of truth, bounded retries plus one repair attempt, and every requirement needs a verbatim quote that is checked against the posting; ungrounded ones are dropped and counted. The posting is treated as untrusted data. |
+| 2. Ingest the CV | Personal data is redacted first, then the CV is split into self-contained evidence items and embedded. | Redaction runs before anything is embedded or sent to an LLM; there is no code path that embeds raw CV text. |
+| 3. Retrieve | One query per requirement, all embedded in one call; exact cosine search returns the 3 closest evidence items each. | Relative ranking only, because cosine distances were in a narrow band on real runs. |
+| 4. Judge | One LLM call judges every requirement and cites evidence ids. | Code checks the answer: one judgment per requirement, cited ids must belong to that requirement's retrieved items, and an uncited `covered` / `partial` is downgraded to `missing`. |
+| 5. Decide | Flags (`us_only`, `work_authorization`, `timezone_overlap`), score and recommendation are computed in plain TypeScript. | Reproducible and unit-tested; each flag quotes the posting text that triggered it. The LLM never decides a flag or the score. |
+
+A match costs 2 Gemini calls regardless of how many requirements the posting has (one embedding batch, one judgment), plus the extraction call.
+
+## Architecture and stack
+
+```
+Next.js UI (web/)  ──HTTP/JSON──▶  NestJS API (api/)  ──SQL + vectors──▶  Postgres 17 + pgvector
+                                         │
+                                         └──────────▶  Gemini (generation + embeddings)
+```
+
+| Layer | Choice |
+| --- | --- |
+| API | NestJS 12, TypeScript (strict), Zod for env, request and LLM-output validation |
+| Data | Postgres 17 + pgvector, TypeORM entities and migrations, raw parameterized SQL for vector columns (`vector(3072)`, exact cosine scan) |
+| LLM | Google Gemini free tier for generation and embeddings, configurable models with an optional fallback chain |
+| UI | Next.js 16 (App Router), React 19, Tailwind CSS 4; every API response is validated with Zod |
+| Tests and CI | Vitest, React Testing Library, Supertest; GitHub Actions with `npm ci`, lint, build, unit and e2e tests against a pgvector service |
+| Local environment | Docker Compose (Postgres only), Node 26 |
+
+## Key design decisions
+
+Full context, alternatives and trade-offs are in [`docs/DECISIONS.md`](docs/DECISIONS.md) (27 ADRs).
+
+| Decision | Why | ADR |
+| --- | --- | --- |
+| Postgres + pgvector, exact search, no vector index | One datastore; 3072 dimensions exceed pgvector's 2000-dimension index limit and one CV needs no index | [ADR-004](docs/DECISIONS.md#adr-004--postgres--pgvector-instead-of-a-dedicated-vector-database), [ADR-019](docs/DECISIONS.md#adr-019--evidence-stored-as-vector3072-with-exact-cosine-search-and-no-vector-index) |
+| TypeORM for entities, raw SQL for vectors | The ORM has no native pgvector operators | [ADR-005](docs/DECISIONS.md#adr-005--typeorm-with-raw-sql-for-vector-operations) |
+| Zod schema as the single source for structured output | One definition gives the type, the Gemini JSON schema and the validation; retries are bounded | [ADR-016](docs/DECISIONS.md#adr-016--schema-validated-structured-output-zod-as-the-single-source-bounded-retries-and-one-repair) |
+| Quote grounding, postings as untrusted data | Removes invented requirements without another LLM call; limits prompt injection to values inside the schema | [ADR-017](docs/DECISIONS.md#adr-017--grounding-check-on-verbatim-quotes-job-postings-are-untrusted-data) |
+| One batched judgment call with validated citations | Constant cost per match on a rate-limited free tier; hallucinated citations are rejected by code | [ADR-021](docs/DECISIONS.md#adr-021--matching-one-retrieval-query-per-requirement-one-batched-judgment-call) |
+| Flags and score are code, not LLM opinions | The outputs that decide "apply or not" must be reproducible and testable | [ADR-022](docs/DECISIONS.md#adr-022--flags-and-score-are-deterministic-code-not-llm-opinions) |
+| `POST` computes a match, `GET` only reads it | A match spends quota and can change between runs, so a refresh must not trigger it | [ADR-023](docs/DECISIONS.md#adr-023--post-jobsjobidmatch-computes-get-reads-deviation-from-the-original-plan) |
+| Redact PII before embedding, with stated limits | The free tier may use submitted content to improve models | [ADR-006](docs/DECISIONS.md#adr-006--gemini-free-tier-for-llm-and-embeddings-with-pii-redaction), [ADR-020](docs/DECISIONS.md#adr-020--redaction-before-embedding-policy-and-limits) |
+| Model fallback chain for text generation only | The free tier leaves a model unusable for hours; embeddings never fall back because vectors from different models are not comparable | [ADR-026](docs/DECISIONS.md#adr-026--model-fallback-for-text-generation-gemini_fallback_models-only-for-transient-or-missing-model-failures) |
+| Evals: deterministic checks decide, verdicts are indicative | LLM verdict splits vary by model and run; flags do not | [ADR-027](docs/DECISIONS.md#adr-027--evals-deterministic-checks-decide-llm-verdicts-are-only-indicative) |
+| Browser calls the API directly, CORS for one origin | No secret lives in the web app, so a BFF adds a hop for nothing; CORS is not access control | [ADR-024](docs/DECISIONS.md#adr-024--web-ui-nextjs-app-router-client-side-calls-to-the-api-no-bff-zod-validated-responses), [ADR-025](docs/DECISIONS.md#adr-025--cors-restricted-to-one-configured-origin-the-api-stays-unauthenticated-and-local) |
+| Monorepo, reproducible installs | One link to share; `npm ci` everywhere, Node pinned | [ADR-012](docs/DECISIONS.md#adr-012--single-repository-monorepo-with-api-web-and-docs), [ADR-013](docs/DECISIONS.md#adr-013--ci-ready-reproducible-builds) |
+
+## Evals
+
+`npm run eval` runs every fixture through the real pipeline (extraction, then match) against one synthetic candidate and compares the outcome with an expected file stored next to each posting. Only deterministic checks decide the exit code.
+
+Last full run (2026-12-15), 8 fixtures, model `gemini-3.5-flash-lite` for every call:
+
+| Check | Result | Threshold | Decides pass/fail |
+| --- | --- | --- | --- |
+| Recommendation accuracy | **8/8** | 80% | yes |
+| Flags precision / recall | **100% / 100%** (TP 7, FP 0, FN 0) | 100% / 100% | yes |
+| Extraction key facts | 7/8 (one mismatch, on `tz-cet-hours-platform`) | none | informational |
+| covered / partial / missing verdicts and score | printed as INDICATIVE | none | no |
+
+Read these numbers with the caveats:
+
+- **Synthetic data.** The candidate and the 8 postings are synthetic (the postings are modeled on real ones, not copied). Eight fixtures are a regression harness, not a statistical sample.
+- **Model variance.** The verdict split changes between models and runs, so the recommendation check lists several acceptable values where the split can legitimately decide it. Numbers are only comparable when the same model answered; the report prints the model per fixture.
+- **Fallback not exercised.** The model fallback chain is unit-tested, but it was not triggered in this run: every call was answered by the same model.
+- **Not in CI.** The eval needs a Gemini key and quota (about 3 calls per fixture; the run took about 12 minutes under free-tier rate limits). Its comparison, scoring and report logic is unit-tested and runs in CI.
+
+## Privacy and safety
+
+- **Redaction first.** Emails, phone numbers, links and caller-listed terms (name, address, ID numbers) are replaced before a CV is chunked, embedded or stored. The API and the CLI report counts only, never the values. Redaction is pattern-based and best-effort, not anonymization; its limits are written down in [ADR-020](docs/DECISIONS.md#adr-020--redaction-before-embedding-policy-and-limits).
+- **Real CV stays local.** It lives in the git-ignored `api/data/`; tests, evals and demos use a synthetic CV only.
+- **Keys only in the environment file.** `.env` files are git-ignored and only `.env.example` templates are committed. CI uses a dummy key and never calls Gemini. Error messages carry the failure kind and status, never the key or raw SDK text.
+- **Dev-only playground.** The `/llm/*` routes for trying Gemini from Postman answer 404 when `NODE_ENV=production`, unless explicitly enabled.
+- **CORS for a single origin** (`WEB_ORIGIN`, no wildcard, no credentials). This only controls browsers: the API has no authentication yet, so keep it on localhost.
+- **Free-tier data use.** Google may use content sent through the Gemini free tier to improve its models. That is why redaction comes first; for real use, a paid tier or a local model removes the risk.
+
+## Run it locally
+
+Prerequisites: Docker with Compose, Node 26 (`.nvmrc`), a Gemini API key (free tier).
+
+```bash
+# 1. Postgres 17 + pgvector (repository root)
+docker compose up -d --wait
+
+# 2. API
+cd api
+cp .env.example .env                     # then set GEMINI_API_KEY in api/.env
+npm ci
+DATABASE_URL=postgres://jfc:jfc@localhost:5432/jfc npm run migration:run   # local-only value from docker-compose.yml
+
+# 3. Load the synthetic candidate (real Gemini embedding calls)
+npm run ingest:cv -- test/fixtures/cv/synthetic-cv.txt --label synthetic-alex \
+  --redact "Alex Example" --redact "Calle Ficticia 4321" --redact "LIC-0000-FAKE-99" \
+  --country AR --authorized AR --utc-offset-minutes -180
+
+# 4. Start the API on :3001
+npm run start:dev
+
+# 5. Web UI on :3000 (another terminal)
+cd web && npm ci && npm run dev
+```
+
+Open http://localhost:3000, pick `synthetic-alex`, and paste one of the synthetic postings in `api/test/fixtures/jobs/*.txt`.
+
+```bash
+# Evals (real Gemini calls, free-tier quota; needs the candidate from step 3)
+cd api && npm run eval
+
+# Tests: no network, no API key
+cd api && npm test                       # unit tests (720)
+cd api && npm run test:e2e               # e2e, needs the database from step 1
+cd web && npm test                       # UI tests (90)
+npm run lint && npm run build            # in api/ and in web/
+```
+
+Per-app details: [`api/README.md`](api/README.md) (endpoints, configuration, scripts) and [`web/README.md`](web/README.md).
+
+## How this was built
+
+I direct AI coding agents inside a controlled workflow and review what they produce; the code is not accepted on trust.
+
+- **Specs first.** Requirements live in a task document that quotes my instructions verbatim, with numbered specs and a task table. It is internal working material and git-ignored, so it is not in this repository.
+- **Tests first.** Behavior changes start with failing tests; each module was verified with lint, build, unit and e2e tests before moving on.
+- **Small, verified commits.** One reviewable slice per day or task, in Conventional Commits; the history shows the steps.
+- **Independent verification for risky changes.** For example, the CI pipeline change was checked by a separate verification pass, and each feature was also run against the real free-tier Gemini, to catch what fakes cannot, such as Gemini rejecting parts of a JSON schema.
+- **I decide scope.** Examples: single repo instead of two, local-only instead of a deploy, a UI instead of a Postman script, synthetic-only evals, and the optional link feature.
+
+The agent-facing guide for this repository is [`AGENTS.md`](AGENTS.md).
+
+## Limitations and roadmap
+
+Known limitations:
+
+- Not deployed: local Docker Compose only, no public demo URL.
+- No authentication. Keep the API on localhost; CORS does not protect it from non-browser clients.
+- Flags do not read `location.allowedRegions` yet (a role open only to "Brazil" does not flag an Argentine candidate).
+- Daylight saving time is approximated and the time zone table is small; unreadable zones are reported as `timezone_unparsed`.
+- Verdicts vary by model and run; stored jobs and matches record the configured model, not the one that answered after a fallback.
+- A repeated `POST` match spends quota and adds a row; there is no de-duplication.
+- Free-tier rate limits and availability: the first model can be unusable for hours (the reason the fallback chain exists).
+
+Roadmap:
+
+- **T8 (optional): analyze by link.** Server-side fetch of public https postings only (structured data first, then public ATS APIs, then readable text), SSRF-safe, falling back to the paste flow. LinkedIn and other login-walled sites are excluded by design: automated access is blocked and its terms forbid scraping, so the UI will ask you to paste the text.
+- **Phase 2** (see [`docs/PLAN.md`](docs/PLAN.md)): JWT authentication, a cover letter grounded on CV evidence with an anti-hallucination check, and a Cloud Run deploy.
 
 ## Repository layout
-
-This is a single repository (monorepo) containing the backend, the frontend and the project documentation.
 
 ```
 job-fit-copilot/
 ├── README.md                  this file
 ├── AGENTS.md                  guide for AI agents analyzing this repository
 ├── docs/
-│   ├── PLAN.md                one-week MVP plan, architecture, draft API and data model
-│   └── DECISIONS.md           architecture decision records (ADRs)
-├── api/                       backend (NestJS 12, TypeORM, Gemini)
-├── web/                       frontend (Next.js 16 App Router, Tailwind, Vitest)
+│   ├── PLAN.md                plan, daily outcomes, API and data model
+│   └── DECISIONS.md           architecture decision records (ADR-001 to ADR-027)
+├── api/                       NestJS 12 backend (README.md, AGENTS.md)
+├── web/                       Next.js 16 frontend (README.md, AGENTS.md)
 ├── docker-compose.yml         local Postgres 17 + pgvector
-└── .github/workflows/ci.yml   CI pipeline
+└── .github/workflows/ci.yml   CI: api job (with pgvector) and web job
 ```
-
-See [`docs/PLAN.md`](docs/PLAN.md) for the plan and [`docs/DECISIONS.md`](docs/DECISIONS.md) for the decisions and trade-offs.
-
-## Status
-
-**Day 5 — complete.** The API runs locally with Postgres + pgvector, validates its configuration, exposes `GET /health`, and can call Gemini for text generation and embeddings. `POST /jobs` extracts the requirements of a job posting as schema-validated JSON (Zod + Gemini structured output, bounded retries, one repair attempt, a grounding check on verbatim quotes) and stores it; `GET /jobs/:id` returns it. The schema is managed by TypeORM migrations. Verified on 5 synthetic postings with the real Gemini free tier. CV ingestion (Day 3): `POST /profile/cv` (or `npm run ingest:cv`) redacts personal data (emails, phones, links and the names or addresses you list), splits the CV into evidence items, embeds them and stores them in Postgres with pgvector; `POST /profile/:id/search` returns the closest evidence by cosine distance. Verified with a synthetic CV on the real Gemini free tier. Matching (Day 4): `POST /jobs/:jobId/match` embeds one query per requirement, retrieves the top 3 evidence items each, makes one batched LLM judgment (covered / partial / missing, citing evidence ids that code validates against the retrieved set), and computes red flags (US-only, work authorization, incompatible hours), a score and a recommendation deterministically; `GET /jobs/:jobId/match` reads the latest stored result; `npm run match:fixtures` runs it for real on the synthetic postings (all 5 expectations met). Web UI (Day 5): `web/` is a one-page Next.js app: paste a job posting, pick a candidate (CV already loaded), and it runs the extraction and the match, then shows the recommendation and score, the red flags with their quoted source, and one verdict per requirement with the cited CV evidence; a list of recent analyses reloads stored results without calling the LLM. The API gained CORS for one configured origin (`WEB_ORIGIN`) and the `GET /profile` and `GET /jobs` list endpoints. Verified end to end with the real Gemini free tier on a synthetic CV and posting. To run it: `docker compose up -d --wait`, start the API (`api/`), then `cd web && npm ci && npm run dev` (see [`web/README.md`](web/README.md)). Next: evals with real postings (Day 6).
