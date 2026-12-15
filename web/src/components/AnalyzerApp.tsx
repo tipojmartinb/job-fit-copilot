@@ -155,6 +155,11 @@ export function AnalyzerApp({ client = api }: { client?: ApiClient }) {
   }
 
   async function handleSelectJob(jobId: string) {
+    if (jobId === result?.job.id) {
+      // Clicking the open analysis again hides it, without another request.
+      setResult(null);
+      return;
+    }
     if (candidateId === '') {
       setError({
         message: 'Select a candidate first to see a stored match.',
@@ -251,6 +256,7 @@ export function AnalyzerApp({ client = api }: { client?: ApiClient }) {
           job={result.job}
           match={result.match}
           onRunMatch={() => void handleRunMatch(result.job)}
+          onClose={() => setResult(null)}
           disabled={busy}
         />
       ) : null}

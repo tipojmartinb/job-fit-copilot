@@ -189,6 +189,39 @@ describe('AnalyzerApp', () => {
     expect(client.createMatch).not.toHaveBeenCalled();
   });
 
+  it('hides an opened analysis with the Hide result button and keeps the recent list', async () => {
+    const user = userEvent.setup();
+    render(<AnalyzerApp client={fakeClient()} />);
+
+    const recent = await screen.findByRole('button', { name: /Senior Backend Engineer/ });
+    await user.click(recent);
+    expect(await screen.findByTestId('recommendation')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Hide result' }));
+
+    expect(screen.queryByTestId('recommendation')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Hide result' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Senior Backend Engineer/ })).not.toHaveAttribute(
+      'aria-current',
+    );
+  });
+
+  it('hides the analysis when the selected recent analysis is clicked again, without reloading', async () => {
+    const user = userEvent.setup();
+    const client = fakeClient();
+    render(<AnalyzerApp client={client} />);
+
+    const recent = await screen.findByRole('button', { name: /Senior Backend Engineer/ });
+    await user.click(recent);
+    expect(await screen.findByTestId('recommendation')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /Senior Backend Engineer/ }));
+
+    expect(screen.queryByTestId('recommendation')).not.toBeInTheDocument();
+    expect(client.getJob).toHaveBeenCalledTimes(1);
+    expect(client.getMatch).toHaveBeenCalledTimes(1);
+  });
+
   it('offers to run the match when none is stored (404) and shows it afterwards', async () => {
     const user = userEvent.setup();
     const client = fakeClient({

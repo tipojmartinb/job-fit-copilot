@@ -10,11 +10,13 @@ interface ResultViewProps {
   /** Null when no match is stored for the selected candidate. */
   match: MatchResult | null;
   onRunMatch: () => void;
+  /** Hides the result; the button is shown only when provided. */
+  onClose?: () => void;
   /** True while another operation runs. */
   disabled: boolean;
 }
 
-export function ResultView({ job, match, onRunMatch, disabled }: ResultViewProps) {
+export function ResultView({ job, match, onRunMatch, onClose, disabled }: ResultViewProps) {
   const { requirements: posting } = job;
   const facts = [
     posting.seniority,
@@ -26,6 +28,15 @@ export function ResultView({ job, match, onRunMatch, disabled }: ResultViewProps
   return (
     <section aria-labelledby="result-heading" className="space-y-6">
       <header>
+        {onClose !== undefined ? (
+          <button
+            type="button"
+            onClick={onClose}
+            className="float-right ml-4 rounded-md border border-zinc-300 px-3 py-1 text-sm hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800"
+          >
+            Hide result
+          </button>
+        ) : null}
         <h2 id="result-heading" className="text-2xl font-semibold">
           {posting.title}
           {posting.company !== null ? (
