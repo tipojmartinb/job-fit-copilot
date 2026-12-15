@@ -25,7 +25,7 @@ NestJS 12, TypeScript (strict, ESM), Zod, TypeORM (raw SQL for vector operations
 - `PATCH /profile/:candidateId` — candidate attributes used by the flags (implemented).
 - `POST /profile/cv`, `GET /profile/:id/evidence`, `POST /profile/:id/search`, `DELETE /profile/:id` — CV ingestion and evidence search (implemented, see [CV ingestion API](#cv-ingestion-api-day-3)).
 - `GET /profile` — candidates for the UI selector: `{ candidates: [{ id, label, evidenceCount, createdAt }] }` (implemented, see [Browser access](#browser-access-cors-and-list-endpoints-day-5)).
-- `GET /jobs` — the 20 most recent jobs: `{ jobs: [{ id, title, company, createdAt }] }` (implemented).
+- `GET /jobs` — the 20 most recent jobs: `{ jobs: [{ id, title, company, createdAt }] }`; with `?candidateId=<uuid>` each job also has `match: { recommendation, score } | null` (implemented, ADR-029).
 - `GET /health` — health check (implemented): Terminus standard response with a database ping.
 - `POST /llm/generate`, `POST /llm/embed`, `GET /llm/models` — dev-only LLM playground (implemented), see [Trying the LLM from Postman/curl](#trying-the-llm-from-postmancurl).
 
@@ -271,10 +271,12 @@ The web UI (`../web/`) calls this API directly from the browser (ADR-024), so th
 | --- | --- |
 | `GET /profile` | `200 { candidates: [{ id, label, evidenceCount, createdAt }] }`, newest first. No CV text, no attributes, no vectors; `[]` when no CV was ingested |
 | `GET /jobs` | `200 { jobs: [{ id, title, company, createdAt }] }`, the latest 20, newest first. `title` and `company` come from the stored extraction (`company` can be `null`); the posting text is never returned |
+| `GET /jobs?candidateId=<uuid>` | The same list, and every job also has `match`: the latest stored match of that candidate, `{ recommendation, score }` (`recommendation` is `apply`, `apply_with_caveats` or `skip`; `score` is the match `scorePct`, 0-100, or `null`), or `null` when that candidate has no match for the job. An unknown candidate gives `match: null` everywhere; an invalid UUID gives `400`. Without the parameter there is no `match` key (ADR-029) |
 
 ```bash
 curl localhost:3001/profile
 curl localhost:3001/jobs
+curl "localhost:3001/jobs?candidateId=<uuid>"
 # Preflight as the browser sends it (allowed origin: Access-Control-Allow-Origin is echoed; another origin: header absent)
 curl -si -X OPTIONS localhost:3001/jobs -H 'Origin: http://localhost:3000' \
   -H 'Access-Control-Request-Method: POST' -H 'Access-Control-Request-Headers: content-type'

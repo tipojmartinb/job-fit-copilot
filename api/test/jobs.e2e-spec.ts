@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { Test } from '@nestjs/testing';
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
@@ -31,6 +32,7 @@ describe('Jobs API (e2e)', () => {
   let dataSource: DataSource;
   const generateJson = vi.fn();
   const createdIds: string[] = [];
+  const candidateLabel = `e2e-jobs-${randomUUID()}`;
 
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
@@ -51,6 +53,9 @@ describe('Jobs API (e2e)', () => {
         createdIds,
       ]);
     }
+    await dataSource.query('DELETE FROM candidates WHERE label LIKE $1', [
+      `${candidateLabel}%`,
+    ]);
     await app.close();
   });
 
@@ -245,6 +250,188 @@ describe('Jobs API (e2e)', () => {
     }
     expect(JSON.stringify(res.body)).not.toContain('NestJS');
     expect(JSON.stringify(res.body)).not.toContain('rawText');
+  });
+
+  describe('GET /jobs?candidateId=', () => {
+    const insertCandidate = async (suffix: string) => {
+      const [{ id }] = await dataSource.query(
+        'INSERT INTO candidates (label) VALUES ($1) RETURNING id',
+        [`${candidateLabel}-${suffix}`],
+      );
+      return id as string;
+    };
+    const insertJob = async (title: string) => {
+      const [{ id }] = await dataSource.query(
+        `INSERT INTO jobs (raw_text, requirements, model) VALUES ($1, $2, 'fake') RETURNING id`,
+        [
+          'A synthetic posting stored directly.',
+          JSON.stringify(validRequirements({ title, company: null })),
+        ],
+      );
+      createdIds.push(id as string);
+      return id as string;
+    };
+    const insertMatch = (
+      jobId: string,
+      candidateId: string,
+      createdAt: string,
+      recommendation: string,
+      scorePct: number | null,
+    ) =>
+      dataSource.query(
+        `INSERT INTO matches (job_id, candidate_id, result, created_at) VALUES ($1, $2, $3, $4)`,
+        [
+          jobId,
+          candidateId,
+          JSON.stringify({
+            jobId,
+            candidateId,
+            summary: {
+              covered: 1,
+              partial: 0,
+              missing: 0,
+              scorePct,
+              recommendation,
+            },
+          }),
+          createdAt,
+        ],
+      );
+    const list = (query: string) =>
+      request(app.getHttpServer()).get(`/jobs${query}`);
+
+    let candidateA = '';
+    let candidateB = '';
+    let jobMatchedByA = '';
+    let jobMatchedByBOnly = '';
+    let jobNeverMatched = '';
+    let jobMatchedTwice = '';
+
+    beforeAll(async () => {
+      candidateA = await insertCandidate('a');
+      candidateB = await insertCandidate('b');
+      jobMatchedByA = await insertJob('Matched by A');
+      jobMatchedByBOnly = await insertJob('Matched by B only');
+      jobNeverMatched = await insertJob('Never matched');
+      jobMatchedTwice = await insertJob('Matched twice');
+      await insertMatch(
+        jobMatchedByA,
+        candidateA,
+        '2026-01-01T00:00:00Z',
+        'apply_with_caveats',
+        62.5,
+      );
+      await insertMatch(
+        jobMatchedByBOnly,
+        candidateB,
+        '2026-01-01T00:00:00Z',
+        'apply',
+        90,
+      );
+      // The newest match is inserted FIRST: "latest" is by created_at.
+      await insertMatch(
+        jobMatchedTwice,
+        candidateA,
+        '2026-03-01T00:00:00Z',
+        'skip',
+        null,
+      );
+      await insertMatch(
+        jobMatchedTwice,
+        candidateA,
+        '2026-02-01T00:00:00Z',
+        'apply',
+        88,
+      );
+      await insertMatch(
+        jobMatchedTwice,
+        candidateB,
+        '2026-04-01T00:00:00Z',
+        'apply',
+        95,
+      );
+    });
+
+    it('adds the latest match summary of THAT candidate to every job, or null', async () => {
+      const res = await list(`?candidateId=${candidateA}`).expect(200);
+
+      const jobs = res.body.jobs as { id: string; match: unknown }[];
+      const matchOf = (id: string) => jobs.find((job) => job.id === id)?.match;
+      expect(matchOf(jobMatchedByA)).toEqual({
+        recommendation: 'apply_with_caveats',
+        score: 62.5,
+      });
+      expect(matchOf(jobMatchedByBOnly)).toBeNull();
+      expect(matchOf(jobNeverMatched)).toBeNull();
+      expect(matchOf(jobMatchedTwice)).toEqual({
+        recommendation: 'skip',
+        score: null,
+      });
+      for (const job of jobs) {
+        expect(Object.keys(job).sort()).toEqual([
+          'company',
+          'createdAt',
+          'id',
+          'match',
+          'title',
+        ]);
+      }
+      const other = await list(`?candidateId=${candidateB}`).expect(200);
+      const otherOf = (id: string) =>
+        (other.body.jobs as { id: string; match: unknown }[]).find(
+          (job) => job.id === id,
+        )?.match;
+      expect(otherOf(jobMatchedByA)).toBeNull();
+      expect(otherOf(jobMatchedByBOnly)).toEqual({
+        recommendation: 'apply',
+        score: 90,
+      });
+      expect(otherOf(jobMatchedTwice)).toEqual({
+        recommendation: 'apply',
+        score: 95,
+      });
+    });
+
+    it('keeps the same jobs, order and limit as the list without a candidate', async () => {
+      const plain = await list('').expect(200);
+      const enriched = await list(`?candidateId=${candidateA}`).expect(200);
+
+      const ids = (body: { jobs: { id: string }[] }) =>
+        body.jobs.map((job) => job.id);
+      expect(ids(enriched.body)).toEqual(ids(plain.body));
+      expect(enriched.body.jobs.length).toBeLessThanOrEqual(20);
+      expect(
+        enriched.body.jobs.map(({ match: _match, ...job }: object) => job),
+      ).toEqual(plain.body.jobs);
+    });
+
+    it('has no match key without the parameter', async () => {
+      const res = await list('').expect(200);
+
+      for (const job of res.body.jobs as object[]) {
+        expect(Object.keys(job).sort()).toEqual([
+          'company',
+          'createdAt',
+          'id',
+          'title',
+        ]);
+      }
+    });
+
+    it('answers 200 with match null everywhere for an unknown candidate', async () => {
+      const res = await list(`?candidateId=${UNKNOWN_ID}`).expect(200);
+
+      const jobs = res.body.jobs as { match: unknown }[];
+      expect(jobs.length).toBeGreaterThan(0);
+      expect(jobs.every((job) => job.match === null)).toBe(true);
+    });
+
+    it.each(['not-a-uuid', ''])(
+      'answers 400 for candidateId=%j',
+      async (value) => {
+        await list(`?candidateId=${value}`).expect(400);
+      },
+    );
   });
 
   it('GET /jobs returns at most 20 jobs', async () => {

@@ -6,6 +6,7 @@ import {
   Param,
   ParseUUIDPipe,
   Post,
+  Query,
   StandardSchemaValidationPipe,
   UseFilters,
   UsePipes,
@@ -31,9 +32,13 @@ export class JobsController {
     return this.jobs.create(body.text);
   }
 
+  /** Optional `candidateId`: adds that candidate's latest match to each job. */
   @Get()
-  list() {
-    return this.jobs.listRecent();
+  list(
+    @Query('candidateId', new ParseUUIDPipe({ optional: true }))
+    candidateId?: string,
+  ) {
+    return this.jobs.listRecent(candidateId);
   }
 
   @Get(':id')
