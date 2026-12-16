@@ -80,29 +80,48 @@ export function AnalyzerApp({ client = api }: { client?: ApiClient }) {
     [client],
   );
 
+  // Responses of older list requests must never overwrite newer ones (for
+  // example after switching candidate while a request is still in flight).
+  const jobsRequest = useRef(0);
+
   const loadJobs = useCallback(
-    (signal?: AbortSignal): Promise<void> =>
-      client.listJobs(signal).then(
-        ({ jobs: list }) => {
-          setJobs(list);
-          setJobsError(null);
-          setJobsStatus('ready');
-        },
-        (failure: unknown) => {
-          if (failure instanceof ApiError && failure.kind === 'aborted') return;
-          setJobsError(toShownError(failure, null).message);
-          setJobsStatus('error');
-        },
-      ),
+    (forCandidate: string, signal?: AbortSignal): Promise<void> => {
+      const request = ++jobsRequest.current;
+      return client
+        .listJobs(signal, forCandidate === '' ? undefined : forCandidate)
+        .then(
+          ({ jobs: list }) => {
+            if (request !== jobsRequest.current) return;
+            setJobs(list);
+            setJobsError(null);
+            setJobsStatus('ready');
+          },
+          (failure: unknown) => {
+            if (request !== jobsRequest.current) return;
+            if (failure instanceof ApiError && failure.kind === 'aborted') return;
+            setJobsError(toShownError(failure, null).message);
+            setJobsStatus('error');
+          },
+        );
+    },
     [client],
   );
 
   useEffect(() => {
     const controller = new AbortController();
     void loadCandidates(controller.signal);
-    void loadJobs(controller.signal);
     return () => controller.abort();
-  }, [loadCandidates, loadJobs]);
+  }, [loadCandidates]);
+
+  // The list shows the chosen candidate's result on each job, so it is loaded
+  // once the candidates are known (one request, not two) and again whenever
+  // the candidate changes.
+  useEffect(() => {
+    if (candidatesStatus === 'loading') return;
+    const controller = new AbortController();
+    void loadJobs(candidateId, controller.signal);
+    return () => controller.abort();
+  }, [loadJobs, candidateId, candidatesStatus]);
 
   /** Runs `work` as the one active operation, cancellable and announced. */
   async function run(work: (signal: AbortSignal) => Promise<void>) {
@@ -146,11 +165,11 @@ export function AnalyzerApp({ client = api }: { client?: ApiClient }) {
           onStep: (step) => setProgress(STEP_LABELS[step]),
         });
         setResult(analysis);
-        void loadJobs();
+        void loadJobs(candidateId);
       } catch (failure) {
         showFailure(failure);
         if (failure instanceof AnalysisFailure && failure.job !== null) {
-          void loadJobs();
+          void loadJobs(candidateId);
         }
       }
     });
@@ -273,7 +292,7 @@ export function AnalyzerApp({ client = api }: { client?: ApiClient }) {
         onSelect={(jobId) => void handleSelectJob(jobId)}
         onRefresh={() => {
           setJobsStatus('loading');
-          void loadJobs();
+          void loadJobs(candidateId);
         }}
         disabled={busy}
       />

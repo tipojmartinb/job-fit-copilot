@@ -98,7 +98,11 @@ export interface ProfileClient {
 export interface ApiClient {
   readonly baseUrl: string;
   listCandidates(signal?: AbortSignal): Promise<z.infer<typeof candidateListSchema>>;
-  listJobs(signal?: AbortSignal): Promise<z.infer<typeof jobListSchema>>;
+  /** With a candidate id every job also carries that candidate's latest match (or null). */
+  listJobs(
+    signal?: AbortSignal,
+    candidateId?: string,
+  ): Promise<z.infer<typeof jobListSchema>>;
   createJob(text: string, signal?: AbortSignal): Promise<z.infer<typeof createdJobSchema>>;
   getJob(id: string, signal?: AbortSignal): Promise<z.infer<typeof storedJobSchema>>;
   createMatch(
@@ -229,8 +233,14 @@ export function createApiClient(
     baseUrl,
     listCandidates: (signal) =>
       request(candidateListSchema, '/profile', { method: 'GET', signal }),
-    listJobs: (signal) =>
-      request(jobListSchema, '/jobs', { method: 'GET', signal }),
+    listJobs: (signal, candidateId) =>
+      request(
+        jobListSchema,
+        candidateId === undefined
+          ? '/jobs'
+          : `/jobs?candidateId=${encodeURIComponent(candidateId)}`,
+        { method: 'GET', signal },
+      ),
     createJob: (text, signal) =>
       request(createdJobSchema, '/jobs', {
         method: 'POST',

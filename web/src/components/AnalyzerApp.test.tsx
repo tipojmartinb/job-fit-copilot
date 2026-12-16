@@ -234,6 +234,70 @@ describe('AnalyzerApp', () => {
     expect(client.getMatch).toHaveBeenCalledTimes(1);
   });
 
+  it('loads the recent list for the selected candidate and again when the candidate changes', async () => {
+    const user = userEvent.setup();
+    const other = makeCandidate({ id: '99999999-9999-4999-8999-999999999999', label: 'other' });
+    const client = fakeClient({
+      listCandidates: vi.fn(async () => ({ candidates: [makeCandidate(), other] })),
+    });
+    render(<AnalyzerApp client={client} />);
+
+    await waitFor(() =>
+      expect(client.listJobs).toHaveBeenLastCalledWith(expect.any(AbortSignal), CANDIDATE_ID),
+    );
+
+    await user.selectOptions(screen.getByLabelText('Candidate'), other.id);
+
+    await waitFor(() =>
+      expect(client.listJobs).toHaveBeenLastCalledWith(expect.any(AbortSignal), other.id),
+    );
+  });
+
+  it('shows the result of the chosen candidate on each recent job', async () => {
+    const client = fakeClient({
+      listJobs: vi.fn(async () => ({
+        jobs: [
+          makeJobSummary({ match: { recommendation: 'apply', score: 80 } }),
+          makeJobSummary({ id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', title: 'Platform Engineer', match: null }),
+        ],
+      })),
+    });
+    render(<AnalyzerApp client={client} />);
+
+    expect(await screen.findByText('80%')).toBeInTheDocument();
+    expect(await screen.findByText('Not analyzed yet')).toBeInTheDocument();
+  });
+
+  it('ignores a slow list response for a candidate that is no longer selected', async () => {
+    const user = userEvent.setup();
+    const other = makeCandidate({ id: '99999999-9999-4999-8999-999999999999', label: 'other' });
+    let releaseFirst: (value: { jobs: ReturnType<typeof makeJobSummary>[] }) => void = () => {};
+    const first = new Promise<{ jobs: ReturnType<typeof makeJobSummary>[] }>((resolve) => {
+      releaseFirst = resolve;
+    });
+    const listJobs = vi
+      .fn()
+      .mockImplementationOnce(() => first) // slow: the first candidate
+      .mockImplementation(async () => ({
+        jobs: [makeJobSummary({ title: 'Fresh for other', match: null })],
+      }));
+    const client = fakeClient({
+      listCandidates: vi.fn(async () => ({ candidates: [makeCandidate(), other] })),
+      listJobs,
+    });
+    render(<AnalyzerApp client={client} />);
+    await waitFor(() => expect(listJobs).toHaveBeenCalledTimes(1));
+
+    await user.selectOptions(screen.getByLabelText('Candidate'), other.id);
+    expect(await screen.findByText('Fresh for other')).toBeInTheDocument();
+
+    releaseFirst({ jobs: [makeJobSummary({ title: 'Stale for the first one', match: null })] });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    expect(screen.getByText('Fresh for other')).toBeInTheDocument();
+    expect(screen.queryByText('Stale for the first one')).not.toBeInTheDocument();
+  });
+
   it('offers to run the match when none is stored (404) and shows it afterwards', async () => {
     const user = userEvent.setup();
     const client = fakeClient({
@@ -270,8 +334,10 @@ describe('AnalyzerApp', () => {
     });
     render(<AnalyzerApp client={client} />);
 
-    const alerts = await screen.findAllByRole('alert');
-    expect(alerts).toHaveLength(2);
+    // The recent list is requested once the candidate list has answered, so
+    // its alert appears a moment after the first one.
+    await waitFor(() => expect(screen.getAllByRole('alert')).toHaveLength(2));
+    const alerts = screen.getAllByRole('alert');
     for (const alert of alerts) {
       expect(alert).toHaveTextContent('API not reachable at http://api.test.');
     }

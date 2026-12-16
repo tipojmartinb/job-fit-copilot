@@ -89,3 +89,21 @@ export function RecommendationBadge({
     </span>
   );
 }
+
+/** Small recommendation pill for list items (text + icon, never colour alone). */
+export function CompactRecommendationBadge({
+  recommendation,
+}: {
+  recommendation: Recommendation;
+}) {
+  const { label, icon, className } = RECOMMENDATION[recommendation];
+  return (
+    <span
+      data-testid="job-recommendation"
+      className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-0.5 text-sm font-semibold ${className}`}
+    >
+      <span aria-hidden="true">{icon}</span>
+      {label}
+    </span>
+  );
+}

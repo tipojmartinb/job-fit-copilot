@@ -16,13 +16,6 @@ export const candidateListSchema = z.object({
   candidates: z.array(candidateSchema),
 });
 
-export const jobSummarySchema = z.object({
-  id: z.string(),
-  title: z.string(),
-  company: z.string().nullable(),
-  createdAt: z.string(),
-});
-export const jobListSchema = z.object({ jobs: z.array(jobSummarySchema) });
 
 const requirementSchema = z.object({
   category: z.string(),
@@ -81,6 +74,25 @@ export const recommendationSchema = z.enum([
   'apply_with_caveats',
   'skip',
 ]);
+
+export const jobSummarySchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  company: z.string().nullable(),
+  createdAt: z.string(),
+  /**
+   * Only present when the list was requested for a candidate: that
+   * candidate's latest stored match, or null when it was not analyzed yet.
+   */
+  match: z
+    .object({
+      recommendation: recommendationSchema,
+      score: z.number().nullable(),
+    })
+    .nullable()
+    .optional(),
+});
+export const jobListSchema = z.object({ jobs: z.array(jobSummarySchema) });
 
 export const flagSchema = z.object({
   // A string, not an enum: a new flag code on the API must not break the UI.

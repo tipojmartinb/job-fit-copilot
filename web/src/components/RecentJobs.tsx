@@ -1,4 +1,5 @@
 import type { JobSummary } from '@/lib/schemas';
+import { CompactRecommendationBadge } from './Badge';
 import { itemCard, muted, secondaryButton, sectionHeading, tone } from './ui';
 
 export type RecentJobsStatus = 'loading' | 'ready' | 'error';
@@ -107,6 +108,24 @@ export function RecentJobs({
                         {dateFormat.format(new Date(job.createdAt))}
                       </time>
                     </span>
+                    {job.match !== undefined ? (
+                      <span className="mt-2 flex flex-wrap items-center gap-2">
+                        {job.match === null ? (
+                          <span className={`text-sm ${muted}`}>Not analyzed yet</span>
+                        ) : (
+                          <>
+                            <CompactRecommendationBadge
+                              recommendation={job.match.recommendation}
+                            />
+                            {job.match.score !== null ? (
+                              <span className="text-sm font-semibold tabular-nums text-zinc-800 dark:text-zinc-100">
+                                {job.match.score}%
+                              </span>
+                            ) : null}
+                          </>
+                        )}
+                      </span>
+                    ) : null}
                   </span>
                   <svg
                     aria-hidden="true"
