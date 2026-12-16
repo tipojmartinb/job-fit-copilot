@@ -86,6 +86,41 @@ Full context, alternatives and trade-offs are in [`docs/DECISIONS.md`](docs/DECI
 | Browser calls the API directly, CORS for one origin | No secret lives in the web app, so a BFF adds a hop for nothing; CORS is not access control | [ADR-024](docs/DECISIONS.md#adr-024--web-ui-nextjs-app-router-client-side-calls-to-the-api-no-bff-zod-validated-responses), [ADR-025](docs/DECISIONS.md#adr-025--cors-restricted-to-one-configured-origin-the-api-stays-unauthenticated-and-local) |
 | Monorepo, reproducible installs | One link to share; `npm ci` everywhere, Node pinned | [ADR-012](docs/DECISIONS.md#adr-012--single-repository-monorepo-with-api-web-and-docs), [ADR-013](docs/DECISIONS.md#adr-013--ci-ready-reproducible-builds) |
 
+## LLM engineering: cost, hallucinations and context
+
+How the model is kept cheap, honest and on a short leash. Each point links to the decision record.
+
+**Cost.** The project spends nothing by design, and the number of model calls does not grow with the size of the input.
+
+- Gemini free tier, no payment method ([ADR-006](docs/DECISIONS.md#adr-006--gemini-free-tier-for-llm-and-embeddings-with-pii-redaction)).
+- A match is always 2 calls (one embedding batch, one judgment), whether the posting has 8 or 25 requirements. One call per requirement was rejected ([ADR-021](docs/DECISIONS.md#adr-021--matching-one-retrieval-query-per-requirement-one-batched-judgment-call)).
+- Retries use backoff with jitter and one repair attempt, so a request makes at most 6 calls ([ADR-016](docs/DECISIONS.md#adr-016--schema-validated-structured-output-zod-as-the-single-source-bounded-retries-and-one-repair)).
+- The fallback model is used only for rate limits, outages and missing models, never for invalid input, and embeddings never fall back because vectors from different models are not comparable ([ADR-026](docs/DECISIONS.md#adr-026--model-fallback-for-text-generation-gemini_fallback_models-only-for-transient-or-missing-model-failures)).
+- Flags, score and recommendation are plain code, and the CV preview makes no model call. Evals are not in CI because they spend quota.
+- Input is capped: postings 200 to 20,000 characters, CVs up to 30,000, search queries up to 500.
+
+**Hallucinations.** The model proposes; code checks.
+
+- Output must match a Zod schema, with bounded retries and one repair ([ADR-016](docs/DECISIONS.md#adr-016--schema-validated-structured-output-zod-as-the-single-source-bounded-retries-and-one-repair)).
+- Every extracted requirement carries a verbatim quote from the posting. If the quote is not in the text, the requirement is dropped and counted ([ADR-017](docs/DECISIONS.md#adr-017--grounding-check-on-verbatim-quotes-job-postings-are-untrusted-data)).
+- A verdict can only cite evidence that retrieval actually returned; a `covered` or `partial` without a valid citation is downgraded to `missing` ([ADR-021](docs/DECISIONS.md#adr-021--matching-one-retrieval-query-per-requirement-one-batched-judgment-call)).
+- The model never decides a flag, the score or the recommendation, and each flag quotes the text that triggered it ([ADR-022](docs/DECISIONS.md#adr-022--flags-and-score-are-deterministic-code-not-llm-opinions)).
+- Deterministic checks gate the evals; verdict splits are reported as indicative ([ADR-027](docs/DECISIONS.md#adr-027--evals-deterministic-checks-decide-llm-verdicts-are-only-indicative)).
+
+**Context.** The prompt only holds what the answer needs.
+
+- Retrieval, not the whole CV: only the 3 closest evidence items per requirement enter the judgment prompt, deduplicated and capped at about 700 characters each. The CV is split into self-contained evidence items first.
+- Job postings are untrusted data: delimited in the prompt and never followed as instructions, so an injection attempt can only change values inside the schema ([ADR-017](docs/DECISIONS.md#adr-017--grounding-check-on-verbatim-quotes-job-postings-are-untrusted-data)).
+- Personal data is redacted before anything is embedded or sent, and the UI asks for a review first ([ADR-020](docs/DECISIONS.md#adr-020--redaction-before-embedding-policy-and-limits)).
+
+**What it does not do yet.** These are known gaps, not oversights:
+
+- **No spend cap or token accounting.** Cost control comes from the design above, not from metrics. The service does not set `maxOutputTokens` or `temperature`, and it does not log token usage.
+- **No rate limiting on the API**, because it has no authentication yet. It is meant for localhost.
+- **The quote check proves the text exists, not that the requirement was derived correctly from it**, and facts outside the requirements list are not quote-checked ([ADR-017](docs/DECISIONS.md#adr-017--grounding-check-on-verbatim-quotes-job-postings-are-untrusted-data)).
+- **One long judgment prompt can dilute the model's attention**, and if that call fails the whole match fails ([ADR-021](docs/DECISIONS.md#adr-021--matching-one-retrieval-query-per-requirement-one-batched-judgment-call)).
+- **The evals are small and synthetic**: a regression harness, not a statistical sample (see [Evals](#evals)).
+
 ## Evals
 
 `npm run eval` runs every fixture through the real pipeline (extraction, then match) against one synthetic candidate and compares the outcome with an expected file stored next to each posting. Only deterministic checks decide the exit code.
