@@ -8,6 +8,7 @@ import {
   POSTING_MIN_CHARS,
   checkPosting,
 } from '@/lib/validation';
+import { ClearButton } from './ClearButton';
 import { Spinner } from './Spinner';
 import {
   card,
@@ -156,9 +157,18 @@ export function JobForm({
       </div>
 
       <div>
-        <label htmlFor={`${id}-text`} className={fieldLabel}>
-          Job posting
-        </label>
+        <div className="mb-1.5 flex items-end justify-between gap-4">
+          <label htmlFor={`${id}-text`} className="text-sm font-medium text-zinc-800 dark:text-zinc-100">
+            Job posting
+          </label>
+          {text !== '' ? (
+            <ClearButton
+              field="job posting"
+              onClear={() => onTextChange('')}
+              disabled={running}
+            />
+          ) : null}
+        </div>
         <textarea
           id={`${id}-text`}
           className={`${field} min-h-64 resize-y font-sans leading-relaxed`}

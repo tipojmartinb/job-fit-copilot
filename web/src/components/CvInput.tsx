@@ -2,6 +2,7 @@
 
 import { useId, type ChangeEvent } from 'react';
 import { CV_MAX_CHARS, CV_MIN_CHARS, checkCvText } from '@/lib/profile-form';
+import { ClearButton } from './ClearButton';
 import { ErrorNotice } from './ErrorNotice';
 import { Spinner } from './Spinner';
 import { field, fieldLabel, muted } from './ui';
@@ -100,9 +101,14 @@ export function CvInput({
       </div>
 
       <div>
-        <label htmlFor={`${id}-text`} className={fieldLabel}>
-          CV text
-        </label>
+        <div className="mb-1.5 flex items-end justify-between gap-4">
+          <label htmlFor={`${id}-text`} className="text-sm font-medium text-zinc-800 dark:text-zinc-100">
+            CV text
+          </label>
+          {text !== '' ? (
+            <ClearButton field="CV text" onClear={() => onTextChange('')} />
+          ) : null}
+        </div>
         <textarea
           id={`${id}-text`}
           className={`${field} min-h-72 resize-y font-sans leading-relaxed`}

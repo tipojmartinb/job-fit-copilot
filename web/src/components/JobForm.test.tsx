@@ -160,4 +160,28 @@ describe('JobForm', () => {
 
     expect(screen.queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument();
   });
+
+  it('has no Clear button while the posting is empty', () => {
+    render(<Harness />);
+
+    expect(screen.queryByRole('button', { name: 'Clear job posting' })).not.toBeInTheDocument();
+  });
+
+  it('empties the posting with Clear and keeps the candidate', async () => {
+    const user = userEvent.setup();
+    render(<Harness initialText={valid} />);
+
+    await user.click(screen.getByRole('button', { name: 'Clear job posting' }));
+
+    expect(screen.getByLabelText('Job posting')).toHaveValue('');
+    expect(screen.getByLabelText('Candidate')).toHaveValue(CANDIDATE_ID);
+    expect(screen.queryByRole('button', { name: 'Clear job posting' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Analyze' })).toBeDisabled();
+  });
+
+  it('disables Clear while an analysis is running', () => {
+    render(<Harness initialText={valid} running progress="Extracting" />);
+
+    expect(screen.getByRole('button', { name: 'Clear job posting' })).toBeDisabled();
+  });
 });
