@@ -186,3 +186,7 @@ job-fit-copilot/
 ├── docker-compose.yml         local Postgres 17 + pgvector
 └── .github/workflows/ci.yml   CI: api job (with pgvector) and web job
 ```
+
+## License
+
+[MIT](LICENSE) © 2026 Juan Martín Báscolo.
