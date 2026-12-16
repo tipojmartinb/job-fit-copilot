@@ -2,6 +2,9 @@ import { z } from 'zod';
 import {
   candidateListSchema,
   createdJobSchema,
+  cvPreviewSchema,
+  evidenceListSchema,
+  ingestResultSchema,
   jobListSchema,
   matchResultSchema,
   storedJobSchema,
@@ -63,6 +66,35 @@ export interface ApiClientOptions {
   fetch?: FetchLike;
 }
 
+/**
+ * Body of `POST /profile/cv` and `POST /profile/cv/preview` (the same for
+ * both). It carries personal data: never log it or put it in an error.
+ * Attributes are explicit: `null` / `[]` clear what is stored.
+ */
+export interface CvRequestBody {
+  label: string;
+  text: string;
+  redactTerms: string[];
+  profile: {
+    countryCode: string | null;
+    authorizedCountries: string[];
+    utcOffsetMinutes: number | null;
+  };
+}
+
+/** The profile (CV) endpoints the Profile page uses. */
+export interface ProfileClient {
+  readonly baseUrl: string;
+  listCandidates(signal?: AbortSignal): Promise<z.infer<typeof candidateListSchema>>;
+  /** Redacts and chunks only: nothing is stored, embedded or sent to an LLM. */
+  previewCv(body: CvRequestBody, signal?: AbortSignal): Promise<z.infer<typeof cvPreviewSchema>>;
+  /** Stores the CV (replacing a candidate with the same label). Calls Gemini to embed. */
+  ingestCv(body: CvRequestBody, signal?: AbortSignal): Promise<z.infer<typeof ingestResultSchema>>;
+  listEvidence(candidateId: string, signal?: AbortSignal): Promise<z.infer<typeof evidenceListSchema>>;
+  deleteCandidate(candidateId: string, signal?: AbortSignal): Promise<void>;
+}
+
+/** The job and match endpoints the Analyze page uses. */
 export interface ApiClient {
   readonly baseUrl: string;
   listCandidates(signal?: AbortSignal): Promise<z.infer<typeof candidateListSchema>>;
@@ -143,13 +175,20 @@ function describeIssues(error: z.ZodError): string[] {
   );
 }
 
-export function createApiClient(options: ApiClientOptions = {}): ApiClient {
+export function createApiClient(
+  options: ApiClientOptions = {},
+): ApiClient & ProfileClient {
   const baseUrl = normalizeBaseUrl(options.baseUrl ?? API_URL);
 
+  /** `schema` is `null` for an answer without a body (204). */
   async function request<S extends z.ZodType>(
-    schema: S,
+    schema: S | null,
     path: string,
-    init: { method: 'GET' | 'POST'; body?: unknown; signal?: AbortSignal },
+    init: {
+      method: 'GET' | 'POST' | 'DELETE';
+      body?: unknown;
+      signal?: AbortSignal;
+    },
   ): Promise<z.infer<S>> {
     const doFetch: FetchLike = options.fetch ?? ((url, i) => fetch(url, i));
     const headers: Record<string, string> = { Accept: 'application/json' };
@@ -174,6 +213,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     if (!response.ok) {
       throw mapErrorResponse(response.status, body);
     }
+    if (schema === null) return undefined as z.infer<S>;
     const result = schema.safeParse(body);
     if (!result.success) {
       throw new ApiError(
@@ -214,6 +254,29 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
         `/jobs/${encodeURIComponent(jobId)}/match?candidateId=${encodeURIComponent(candidateId)}`,
         { method: 'GET', signal },
       ),
+    previewCv: (body, signal) =>
+      request(cvPreviewSchema, '/profile/cv/preview', {
+        method: 'POST',
+        body,
+        signal,
+      }),
+    ingestCv: (body, signal) =>
+      request(ingestResultSchema, '/profile/cv', {
+        method: 'POST',
+        body,
+        signal,
+      }),
+    listEvidence: (candidateId, signal) =>
+      request(
+        evidenceListSchema,
+        `/profile/${encodeURIComponent(candidateId)}/evidence`,
+        { method: 'GET', signal },
+      ),
+    deleteCandidate: (candidateId, signal) =>
+      request<z.ZodVoid>(null, `/profile/${encodeURIComponent(candidateId)}`, {
+        method: 'DELETE',
+        signal,
+      }),
   };
 }
 

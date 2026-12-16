@@ -1,10 +1,13 @@
 import type {
   Candidate,
+  CvPreview,
   EvidenceHit,
   Flag,
+  IngestResult,
   JobSummary,
   MatchResult,
   MatchedRequirement,
+  StoredEvidence,
   StoredJob,
 } from '@/lib/schemas';
 
@@ -139,6 +142,42 @@ export function makeJobSummary(overrides: Partial<JobSummary> = {}): JobSummary 
     title: 'Senior Backend Engineer',
     company: 'Company A',
     createdAt: '2026-01-02T03:04:05.000Z',
+    ...overrides,
+  };
+}
+
+export const EVIDENCE_ITEM_IDS = [
+  'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1',
+  'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb2',
+] as const;
+
+export function makeStoredEvidence(
+  overrides: Partial<StoredEvidence> = {},
+): StoredEvidence {
+  return {
+    id: EVIDENCE_ITEM_IDS[0],
+    source: 'Experience — Northwind | Backend Engineer | 2021 – 2024',
+    text: 'Built a RabbitMQ pipeline with dead-letter queues and retries.',
+    ...overrides,
+  };
+}
+
+export function makeCvPreview(overrides: Partial<CvPreview> = {}): CvPreview {
+  return {
+    redactedText: 'SUMMARY\nBackend engineer. Contact: [EMAIL] [PHONE]\n[REDACTED] lives in [REDACTED].',
+    redactions: { email: 1, phone: 1, url: 0, term: 2 },
+    chunkCount: 4,
+    ...overrides,
+  };
+}
+
+export function makeIngestResult(
+  overrides: Partial<IngestResult> = {},
+): IngestResult {
+  return {
+    candidateId: CANDIDATE_ID,
+    chunks: 4,
+    redactions: { email: 1, phone: 1, url: 0, term: 2 },
     ...overrides,
   };
 }

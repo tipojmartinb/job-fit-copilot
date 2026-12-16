@@ -52,6 +52,18 @@ describe('AnalyzerApp', () => {
     expect(client.listJobs).toHaveBeenCalledTimes(1);
   });
 
+  it('links to the Profile page from the header and from the empty candidate list', async () => {
+    const client = fakeClient({ listCandidates: vi.fn(async () => ({ candidates: [] })) });
+    render(<AnalyzerApp client={client} />);
+
+    const nav = screen.getByRole('navigation', { name: 'Main' });
+    expect(within(nav).getByRole('link', { name: 'Analyze' })).toHaveAttribute('aria-current', 'page');
+    expect(within(nav).getByRole('link', { name: 'Profile' })).toHaveAttribute('href', '/profile');
+    expect(
+      await screen.findByRole('link', { name: 'Or load your CV on the Profile page' }),
+    ).toHaveAttribute('href', '/profile');
+  });
+
   it('runs extract then match and shows the result, flags and requirements', async () => {
     const user = userEvent.setup();
     const match = makeMatch({

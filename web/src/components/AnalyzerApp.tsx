@@ -15,8 +15,8 @@ import { ErrorNotice } from './ErrorNotice';
 import { JobForm, type CandidatesStatus } from './JobForm';
 import { RecentJobs, type RecentJobsStatus } from './RecentJobs';
 import { ResultView } from './ResultView';
-import { BrandMark } from './BrandMark';
-import { muted, secondaryButton, sectionHeading, tone } from './ui';
+import { AppHeader } from './AppHeader';
+import { secondaryButton, sectionHeading, tone } from './ui';
 
 interface ShownError {
   message: string;
@@ -202,18 +202,11 @@ export function AnalyzerApp({ client = api }: { client?: ApiClient }) {
 
   return (
     <div className="mx-auto w-full max-w-4xl space-y-10 px-4 py-8 sm:space-y-12 sm:px-6 sm:py-14">
-      <header className="flex items-center gap-4">
-        <BrandMark />
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-zinc-900 sm:text-4xl dark:text-white">
-            Job Fit Copilot
-          </h1>
-          <p className={`mt-1 max-w-xl text-sm sm:text-base ${muted}`}>
-            Paste a job posting to see how well your CV covers it, with the
-            evidence behind every verdict.
-          </p>
-        </div>
-      </header>
+      <AppHeader
+        current="analyze"
+        title="Job Fit Copilot"
+        description="Paste a job posting to see how well your CV covers it, with the evidence behind every verdict."
+      />
 
       <section aria-labelledby="new-heading">
         <h2 id="new-heading" className={`mb-4 ${sectionHeading}`}>

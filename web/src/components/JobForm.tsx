@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useId, type FormEvent } from 'react';
 import type { Candidate } from '@/lib/schemas';
 import {
@@ -15,6 +16,7 @@ import {
   muted,
   primaryButton,
   secondaryButton,
+  textLink,
   tone,
 } from './ui';
 
@@ -100,13 +102,18 @@ export function JobForm({
                 --utc-offset-minutes -180
               </code>
             </pre>
-            <button
-              type="button"
-              onClick={onReloadCandidates}
-              className={`mt-3 ${secondaryButton}`}
-            >
-              Reload candidates
-            </button>
+            <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+              <button
+                type="button"
+                onClick={onReloadCandidates}
+                className={secondaryButton}
+              >
+                Reload candidates
+              </button>
+              <Link href="/profile" className={textLink}>
+                Or load your CV on the Profile page
+              </Link>
+            </div>
           </div>
         ) : null}
         {candidates.length > 0 ? (

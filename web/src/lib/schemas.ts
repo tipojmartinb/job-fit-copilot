@@ -130,6 +130,40 @@ export const matchResultSchema = z.object({
   }),
 });
 
+/** How many values of each type the API redacted; never the values. */
+export const redactionCountsSchema = z.object({
+  email: z.number().int().nonnegative(),
+  phone: z.number().int().nonnegative(),
+  url: z.number().int().nonnegative(),
+  term: z.number().int().nonnegative(),
+});
+
+/** `POST /profile/cv/preview`: what would be stored, without storing it. */
+export const cvPreviewSchema = z.object({
+  redactedText: z.string(),
+  redactions: redactionCountsSchema,
+  chunkCount: z.number().int().nonnegative(),
+});
+
+/** `POST /profile/cv` */
+export const ingestResultSchema = z.object({
+  candidateId: z.string(),
+  chunks: z.number().int().nonnegative(),
+  redactions: redactionCountsSchema,
+});
+
+export const storedEvidenceSchema = z.object({
+  id: z.string(),
+  source: z.string(),
+  text: z.string(),
+});
+
+/** `GET /profile/:candidateId/evidence` */
+export const evidenceListSchema = z.object({
+  count: z.number().int().nonnegative(),
+  evidence: z.array(storedEvidenceSchema),
+});
+
 export type Candidate = z.infer<typeof candidateSchema>;
 export type JobSummary = z.infer<typeof jobSummarySchema>;
 export type JobRequirements = z.infer<typeof jobRequirementsSchema>;
@@ -142,3 +176,8 @@ export type Flag = z.infer<typeof flagSchema>;
 export type EvidenceHit = z.infer<typeof evidenceHitSchema>;
 export type MatchedRequirement = z.infer<typeof matchedRequirementSchema>;
 export type MatchResult = z.infer<typeof matchResultSchema>;
+export type RedactionCounts = z.infer<typeof redactionCountsSchema>;
+export type CvPreview = z.infer<typeof cvPreviewSchema>;
+export type IngestResult = z.infer<typeof ingestResultSchema>;
+export type StoredEvidence = z.infer<typeof storedEvidenceSchema>;
+export type EvidenceList = z.infer<typeof evidenceListSchema>;

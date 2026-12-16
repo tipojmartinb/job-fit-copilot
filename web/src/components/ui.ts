@@ -51,3 +51,11 @@ export const tone = {
   neutral:
     'border-zinc-200 bg-white/70 text-zinc-800 dark:border-white/10 dark:bg-white/[0.06] dark:text-zinc-100',
 } as const;
+
+/** A removable tag (terms to hide, authorized countries). */
+export const chip =
+  'inline-flex items-center gap-1 rounded-full border border-violet-200 bg-violet-50 py-1 pr-1 pl-3 text-sm font-medium text-violet-900 dark:border-violet-400/40 dark:bg-violet-500/20 dark:text-violet-50';
+
+/** Text link in body copy. */
+export const textLink =
+  'font-medium text-violet-700 underline underline-offset-2 hover:text-violet-900 dark:text-violet-200 dark:hover:text-white';
