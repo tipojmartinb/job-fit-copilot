@@ -103,7 +103,7 @@ Read these numbers with the caveats:
 Prerequisites: Docker with Compose, Node 26 (`.nvmrc`), a Gemini API key (free tier).
 
 ```bash
-# 1. Postgres 17 + pgvector (repository root)
+# 1. Postgres 17 + pgvector, image pgvector/pgvector:pg17 (repository root)
 docker compose up -d --wait
 
 # 2. API
@@ -135,9 +135,21 @@ cd api && npm run eval
 # Tests: no network, no API key
 cd api && npm test                       # unit tests (752)
 cd api && npm run test:e2e               # e2e, needs the database from step 1
-cd web && npm test                       # UI tests (228)
+cd web && npm test                       # UI tests (233)
 npm run lint && npm run build            # in api/ and in web/
 ```
+
+Without Docker Compose, any Postgres 17 that has the `vector` extension available works: create a database, run `CREATE EXTENSION IF NOT EXISTS vector;` (what `docker/db/init/01-extensions.sql` does) and point `DATABASE_URL` at it. The reference image is `pgvector/pgvector:pg17`, the same one CI uses; the Compose file creates the user, password and database `jfc` for local use only.
+
+### Common problems
+
+| Symptom | What to do |
+| --- | --- |
+| `docker compose up` fails because port 5432 is in use | Stop the other Postgres, or change the host port in `docker-compose.yml` (for example `"5433:5432"`) and use the same port in `DATABASE_URL`. |
+| You want a clean database | `docker compose down -v` deletes the volume, so every stored profile, job and match is lost. Then repeat steps 1 to 3. |
+| The UI says no CV has been loaded | Run step 3, or load a CV on the Profile page, then press **Reload candidates**. |
+| Gemini answers 429 or 503 for hours (free-tier limits) | Set `GEMINI_FALLBACK_MODELS` in `api/.env` (comma-separated list) so the next model is tried; see "Model fallback" in [`api/README.md`](api/README.md). |
+| Scripts spend quota | `ingest:cv`, `extract:fixtures`, `match:fixtures` and `eval` call Gemini for real; `npm test` and `npm run test:e2e` never do. |
 
 Per-app details: [`api/README.md`](api/README.md) (endpoints, configuration, scripts) and [`web/README.md`](web/README.md).
 
