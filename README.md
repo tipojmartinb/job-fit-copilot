@@ -1,5 +1,7 @@
 # Job Fit Copilot
 
+[![CI](https://github.com/tipojmartinb/job-fit-copilot/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tipojmartinb/job-fit-copilot/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 Paste a job posting, pick a CV, and get an evidence-backed answer to "should I apply?": which requirements the CV covers, which it only partly covers, which are missing, and whether a blocker (US-only role, work authorization, incompatible hours) makes the role a non-starter.
 
 **Who it is for:** job seekers in Latin America who apply to jobs abroad, usually remote roles at foreign companies. For them the first question is often not "do I have the skills?" but "can I even be hired?": many postings are US-only, require work authorization, or assume working hours that do not fit. The tool answers both questions with evidence.
