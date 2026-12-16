@@ -3,6 +3,7 @@ import {
   IMPORT_TIMEOUT_MS,
   MAX_CV_FILE_BYTES,
   MAX_DOCX_UNPACKED_BYTES,
+  declaredZipContents,
   detectCvFileKind,
   importCvFile,
   normalizeCvText,
@@ -300,6 +301,30 @@ describe('importCvFile — hostile input', () => {
     await expect(importCvFile(file(zipDeclaring([1000, 2000]), 'cv.docx'), extractors)).resolves.toBe(
       'Extracted from DOCX',
     );
+  });
+
+  it('treats a zip64 size marker as unlimited and does not open the file', async () => {
+    const extractors = fakeExtractors();
+    const error = await failure(importCvFile(file(zipDeclaring([0xffffffff]), 'cv.docx'), extractors));
+    expectKind(error, 'too_long');
+    expect(extractors.docx).not.toHaveBeenCalled();
+  });
+
+  it('gives no verdict on a truncated or inconsistent directory and leaves the file to the library', async () => {
+    const honest = zipDeclaring([1000, 2000]);
+    const lying = zipDeclaring([1000, 2000], 5); // says 5 entries, holds 2
+    const truncated = honest.slice(0, honest.length - 10); // the end record is cut off
+    for (const bytes of [lying, truncated]) {
+      expect(declaredZipContents(new Uint8Array(bytes).buffer)).toBeNull();
+      const extractors = fakeExtractors({
+        docx: async () => {
+          throw new Error('bad zip');
+        },
+      });
+      const error = await failure(importCvFile(file(bytes, 'cv.docx'), extractors));
+      expectKind(error, 'corrupt');
+      expect(extractors.docx).toHaveBeenCalledTimes(1);
+    }
   });
 
   it('reads a UTF-16 text file saved with a byte order mark', async () => {

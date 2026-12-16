@@ -57,6 +57,16 @@ describe('extractPdfText (real PDF.js)', () => {
     const error = await failure(extractPdfText(toBuffer(new TextEncoder().encode('%PDF-1.4\nnot really a pdf'))));
     expect(error.kind).toBe('corrupt');
   });
+
+  it('rejects a PDF with more pages than a CV can have', async () => {
+    const error = await failure(extractPdfText(toBuffer(buildPdf(['Page text'], { pages: 51 }))));
+    expect(error.kind).toBe('too_many_pages');
+  });
+
+  it('still reads a PDF with exactly the page limit', async () => {
+    const text = await extractPdfText(toBuffer(buildPdf(['Page text'], { pages: 50 })));
+    expect(text).toContain('Page text');
+  });
 });
 
 describe('extractDocxText (real mammoth)', () => {

@@ -53,6 +53,8 @@ const hex = (bytes: Uint8Array) =>
 export interface PdfOptions {
   /** Encrypts the file (RC4 40-bit): opening it then needs this password. */
   userPassword?: string;
+  /** How many pages the document has (all share the same content). Default 1. */
+  pages?: number;
 }
 
 /**
@@ -84,12 +86,21 @@ export function buildPdf(lines: readonly string[], options: PdfOptions = {}): Ui
     trailerId = `/ID [<${hex(id)}> <${hex(id)}>]`;
   }
 
+  // Objects 1-5 are fixed (catalog, page tree, first page, content, font);
+  // extra pages are objects 6... that share the same content and font.
+  const pageCount = Math.max(1, options.pages ?? 1);
+  const pageObject = enc(
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>',
+  );
+  const extraPages = Array.from({ length: pageCount - 1 }, () => pageObject);
+  const kids = ['3 0 R', ...extraPages.map((_, index) => `${index + 6} 0 R`)].join(' ');
   const objects: Uint8Array[] = [
     enc('<< /Type /Catalog /Pages 2 0 R >>'),
-    enc('<< /Type /Pages /Kids [3 0 R] /Count 1 >>'),
-    enc('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>'),
+    enc(`<< /Type /Pages /Kids [${kids}] /Count ${pageCount} >>`),
+    pageObject,
     concat([enc(`<< /Length ${content.length} >>\nstream\n`), content, enc('\nendstream')]),
     enc('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>'),
+    ...extraPages,
   ];
   const parts: Uint8Array[] = [enc('%PDF-1.4\n')];
   const offsets: number[] = [];

@@ -29,6 +29,9 @@ export function CvInput({
   const id = useId();
   const check = checkCvText(text);
   const showProblem = text !== '' && !check.valid;
+  // A file that was not UTF-8 (for example Latin-1) is decoded with U+FFFD in
+  // place of the characters it could not read: say so while any remain.
+  const unreadable = importState.kind === 'done' && text.includes('\uFFFD');
   const counterId = `${id}-counter`;
   const problemId = `${id}-problem`;
 
@@ -76,6 +79,15 @@ export function CvInput({
               <span>
                 Loaded {importState.fileName} ({importState.characters}{' '}
                 characters). Review and fix the text below.
+              </span>
+            </p>
+          ) : null}
+          {unreadable ? (
+            <p className="mt-2 flex items-start gap-2 font-medium text-amber-800 dark:text-amber-200">
+              <span aria-hidden="true">▲</span>
+              <span>
+                Some characters could not be read; check the text before
+                continuing.
               </span>
             </p>
           ) : null}

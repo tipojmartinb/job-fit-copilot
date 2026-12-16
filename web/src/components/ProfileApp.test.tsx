@@ -119,6 +119,41 @@ describe('ProfileApp — importing a file', () => {
     expect(input.getAttribute('accept')).toMatch(/\.docx/);
   });
 
+  it('warns, without blocking, when a .txt file is not valid UTF-8, and stops warning once it is fixed', async () => {
+    const { user } = setup();
+    // "Café" in Latin-1: the é is the single byte 0xE9, which is not valid UTF-8.
+    const latin1 = new File([new Uint8Array([0x43, 0x61, 0x66, 0xe9])], 'cv.txt', {
+      type: 'text/plain',
+    });
+
+    await user.upload(screen.getByLabelText(/Import a file/), latin1);
+
+    const textarea = screen.getByLabelText('CV text');
+    await waitFor(() => expect(textarea).not.toHaveValue(''));
+    const status = screen.getByRole('status', { name: 'File import' });
+    expect(status).toHaveTextContent(
+      'Some characters could not be read; check the text before continuing.',
+    );
+    // It is a notice, not an error: the text stays editable and nothing is blocked.
+    expect(textarea).toBeEnabled();
+
+    await user.clear(textarea);
+    await user.type(textarea, 'Cafe');
+    expect(status).not.toHaveTextContent('could not be read');
+  });
+
+  it('shows no such warning for a clean .txt file', async () => {
+    const { user } = setup();
+    const clean = new File(['Café résumé'], 'cv.txt', { type: 'text/plain' });
+
+    await user.upload(screen.getByLabelText(/Import a file/), clean);
+
+    await waitFor(() => expect(screen.getByLabelText('CV text')).toHaveValue('Café résumé'));
+    expect(screen.getByRole('status', { name: 'File import' })).not.toHaveTextContent(
+      'could not be read',
+    );
+  });
+
   it('puts the text of a .txt file in the editable textarea', async () => {
     const { user, extractors } = setup();
     const txt = new File(['Line one\r\nLine two'], 'cv.txt', { type: 'text/plain' });
