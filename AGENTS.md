@@ -4,7 +4,7 @@ Guide for AI agents analyzing or changing this repository. Facts only; update th
 
 ## Purpose
 
-Job Fit Copilot analyzes a job posting against a CV. An LLM extracts the requirements as schema-validated JSON, embeddings in Postgres + pgvector match them to CV evidence, an LLM judges each requirement (covered / partial / missing) citing evidence that code validates, and deterministic code raises red flags (US-only, work authorization, incompatible hours), a score and a recommendation. It is a portfolio project built from the author's own job search.
+Job Fit Copilot analyzes a job posting against a CV. An LLM extracts the requirements as schema-validated JSON, embeddings in Postgres + pgvector match them to CV evidence, an LLM judges each requirement (covered / partial / missing) citing evidence that code validates, and deterministic code raises red flags (US-only, work authorization, incompatible hours), a score and a recommendation. It is a portfolio project built from the author's own job search. Its target user is a job seeker in Latin America applying to jobs abroad (mostly remote roles), which is why the flags cover US-only roles, work authorization and working-hours overlap.
 
 ## Orient fast
 

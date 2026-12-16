@@ -2,6 +2,8 @@
 
 Paste a job posting, pick a CV, and get an evidence-backed answer to "should I apply?": which requirements the CV covers, which it only partly covers, which are missing, and whether a blocker (US-only role, work authorization, incompatible hours) makes the role a non-starter.
 
+**Who it is for:** job seekers in Latin America who apply to jobs abroad, usually remote roles at foreign companies. For them the first question is often not "do I have the skills?" but "can I even be hired?": many postings are US-only, require work authorization, or assume working hours that do not fit. The tool answers both questions with evidence.
+
 I built it from my own job search, where reading dozens of postings and checking each against my CV is slow and error-prone. It is also a portfolio project: a small, complete LLM application with schema-validated structured output, embeddings in pgvector, deterministic guardrails around the model, and evals that report their own limits.
 
 **Status:** MVP feature-complete (Days 1–7 of the plan) plus loading the profile and a per-candidate history from the UI, runs locally with Docker Compose, not deployed. Optional next step: analyze a posting from a link (see [Limitations and roadmap](#limitations-and-roadmap)).
@@ -100,7 +102,7 @@ Read these numbers with the caveats:
 
 ## Use it with your own CV
 
-Nothing here is tied to my CV. Anyone can run it locally with their own CV and their own Gemini key:
+Nothing here is tied to my CV. Any applicant, especially from Latin America, can run it locally with their own CV and their own Gemini key:
 
 1. Create a Gemini API key in [Google AI Studio](https://aistudio.google.com) and put it in `api/.env` as `GEMINI_API_KEY` (steps in [Run it locally](#run-it-locally)).
 2. Load your CV on the Profile page (`/profile`) or with `npm run ingest:cv`. Set your country, the countries you are authorized to work in and your UTC offset, because the flags are computed from them.
@@ -117,9 +119,9 @@ I chose it so the project costs nothing and anyone can reproduce it without a pa
 
 For real use, a paid tier or another provider removes the data-use risk. The Gemini client sits behind one injectable service ([ADR-014](docs/DECISIONS.md)), so a different provider means changing that module; the 3072-dimension embedding column is tied to the current embedding model ([ADR-019](docs/DECISIONS.md)).
 
-### What is tuned for whom
+### Who it is built for
 
-The flag rules (`us_only`, `work_authorization`, `timezone_overlap`) were designed and tested for a candidate in Latin America looking at remote roles. The time zone table is small and daylight saving time is approximated. For other profiles, check the flags and `api/src/matching/timezone.ts` and `countries.ts` before trusting them (see [Limitations and roadmap](#limitations-and-roadmap)).
+The goal is to help applicants in Latin America apply to jobs abroad, so the flag rules (`us_only`, `work_authorization`, `timezone_overlap`) were designed and tested for a candidate in the region looking at remote roles in other countries. The time zone table is small and daylight saving time is approximated. If your situation is different, check the flags and `api/src/matching/timezone.ts` and `countries.ts` before trusting them (see [Limitations and roadmap](#limitations-and-roadmap)).
 
 ## Run it locally
 
