@@ -98,9 +98,32 @@ Read these numbers with the caveats:
 - **CORS for a single origin** (`WEB_ORIGIN`, no wildcard, no credentials). This only controls browsers: the API has no authentication yet, so keep it on localhost.
 - **Free-tier data use.** Google may use content sent through the Gemini free tier to improve its models. That is why redaction comes first; for real use, a paid tier or a local model removes the risk.
 
+## Use it with your own CV
+
+Nothing here is tied to my CV. Anyone can run it locally with their own CV and their own Gemini key:
+
+1. Create a Gemini API key in [Google AI Studio](https://aistudio.google.com) and put it in `api/.env` as `GEMINI_API_KEY` (steps in [Run it locally](#run-it-locally)).
+2. Load your CV on the Profile page (`/profile`) or with `npm run ingest:cv`. Set your country, the countries you are authorized to work in and your UTC offset, because the flags are computed from them.
+3. Paste a job posting, pick your profile and read the result.
+
+### The Gemini free tier
+
+The free tier lets you call the Gemini API without paying; which models are free, and the per-minute and per-day limits, depend on the model and change over time (some models have no free tier at all). Check the current [pricing](https://ai.google.dev/gemini-api/docs/pricing) and [rate limits](https://ai.google.dev/gemini-api/docs/rate-limits) before relying on a number.
+
+I chose it so the project costs nothing and anyone can reproduce it without a payment method. It has two consequences, and both shaped the design:
+
+- **Rate limits.** A model can be unusable for hours. That is why a match costs a constant number of calls (batching), failures are retried with backoff, and there is an optional model fallback chain.
+- **Data use.** Google may use content sent through the free tier to improve its models. That is why personal data is redacted before anything is embedded or sent, and why you should review the redacted text before saving ([Privacy and safety](#privacy-and-safety)).
+
+For real use, a paid tier or another provider removes the data-use risk. The Gemini client sits behind one injectable service ([ADR-014](docs/DECISIONS.md)), so a different provider means changing that module; the 3072-dimension embedding column is tied to the current embedding model ([ADR-019](docs/DECISIONS.md)).
+
+### What is tuned for whom
+
+The flag rules (`us_only`, `work_authorization`, `timezone_overlap`) were designed and tested for a candidate in Latin America looking at remote roles. The time zone table is small and daylight saving time is approximated. For other profiles, check the flags and `api/src/matching/timezone.ts` and `countries.ts` before trusting them (see [Limitations and roadmap](#limitations-and-roadmap)).
+
 ## Run it locally
 
-Prerequisites: Docker with Compose, Node 26 (`.nvmrc`), a Gemini API key (free tier).
+Prerequisites: Docker with Compose, Node 26 (`.nvmrc`), a Gemini API key (free tier, see above).
 
 ```bash
 # 1. Postgres 17 + pgvector, image pgvector/pgvector:pg17 (repository root)
