@@ -51,7 +51,7 @@ Run from the directory shown. Install with `npm ci`, never `npm install` (ADR-01
 | `npm run start:dev` | `api/` | API on port 3001 |
 | `npm run dev` | `web/` | UI on port 3000 |
 | `npm run lint`, `npm run build` | `api/`, `web/` | Same checks as CI (`web/` also has `npm run typecheck`) |
-| `npm test` | `api/`, `web/` | Unit and component tests; no network, no API key. Last run: api 720, web 90 |
+| `npm test` | `api/`, `web/` | Unit and component tests; no network, no API key. Last run: api 752, web 228 |
 | `npm run test:e2e` | `api/` | Needs the database; applies migrations itself and fakes the LLM |
 | `npm run ingest:cv -- <file> --label <label> [--redact "term"]...` | `api/` | **Real Gemini calls** (free tier) |
 | `npm run extract:fixtures`, `npm run match:fixtures`, `npm run eval` | `api/` | **Real Gemini calls and quota**; synthetic data only; `eval` needs the candidate `synthetic-alex` ingested. Do not run them unless the task needs it |

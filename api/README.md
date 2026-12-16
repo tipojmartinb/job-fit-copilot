@@ -340,7 +340,7 @@ curl -X POST localhost:3001/llm/embed -H 'Content-Type: application/json' \
 
 ## How to test
 
-Last run: 720 unit tests passing in 36 files.
+Last run: 752 unit tests passing in 36 files.
 
 ```bash
 npm test          # unit tests (no external services, no network: the Gemini client is faked)

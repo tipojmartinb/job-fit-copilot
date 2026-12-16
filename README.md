@@ -4,7 +4,7 @@ Paste a job posting, pick a CV, and get an evidence-backed answer to "should I a
 
 I built it from my own job search, where reading dozens of postings and checking each against my CV is slow and error-prone. It is also a portfolio project: a small, complete LLM application with schema-validated structured output, embeddings in pgvector, deterministic guardrails around the model, and evals that report their own limits.
 
-**Status:** MVP feature-complete (Days 1–7 of the plan), runs locally with Docker Compose, not deployed. Optional next step: analyze a posting from a link (see [Limitations and roadmap](#limitations-and-roadmap)).
+**Status:** MVP feature-complete (Days 1–7 of the plan) plus loading the profile and a per-candidate history from the UI, runs locally with Docker Compose, not deployed. Optional next step: analyze a posting from a link (see [Limitations and roadmap](#limitations-and-roadmap)).
 
 <!-- screenshots: added together with the owner -->
 
@@ -25,7 +25,7 @@ flowchart LR
 | Step | What happens | Where the trust comes from |
 | --- | --- | --- |
 | 1. Extract | The LLM turns the posting into JSON (stack, years, location, work authorization, modality, hours). | Zod schema is the single source of truth, bounded retries plus one repair attempt, and every requirement needs a verbatim quote that is checked against the posting; ungrounded ones are dropped and counted. The posting is treated as untrusted data. |
-| 2. Ingest the CV | Personal data is redacted first, then the CV is split into self-contained evidence items and embedded. | Redaction runs before anything is embedded or sent to an LLM; there is no code path that embeds raw CV text. |
+| 2. Ingest the CV | Personal data is redacted first, then the CV is split into self-contained evidence items and embedded. | Redaction runs before anything is embedded or sent to an LLM; there is no code path that embeds raw CV text. You can load a CV from the UI (`/profile`): paste or import it, **review the redacted text**, then save. |
 | 3. Retrieve | One query per requirement, all embedded in one call; exact cosine search returns the 3 closest evidence items each. | Relative ranking only, because cosine distances were in a narrow band on real runs. |
 | 4. Judge | One LLM call judges every requirement and cites evidence ids. | Code checks the answer: one judgment per requirement, cited ids must belong to that requirement's retrieved items, and an uncited `covered` / `partial` is downgraded to `missing`. |
 | 5. Decide | Flags (`us_only`, `work_authorization`, `timezone_overlap`), score and recommendation are computed in plain TypeScript. | Reproducible and unit-tested; each flag quotes the posting text that triggered it. The LLM never decides a flag or the score. |
@@ -92,6 +92,7 @@ Read these numbers with the caveats:
 
 - **Redaction first.** Emails, phone numbers, links and caller-listed terms (name, address, ID numbers) are replaced before a CV is chunked, embedded or stored. The API and the CLI report counts only, never the values. Redaction is pattern-based and best-effort, not anonymization; its limits are written down in [ADR-020](docs/DECISIONS.md#adr-020--redaction-before-embedding-policy-and-limits).
 - **Real CV stays local.** It lives in the git-ignored `api/data/`; tests, evals and demos use a synthetic CV only.
+- **Review before anything leaves your machine.** The Profile page shows the redacted text and the redaction counts through a preview endpoint that embeds nothing, calls no LLM and writes nothing, and keeps **Save** disabled until the current text and terms have been reviewed; saving over an existing label warns first. PDF and DOCX files are converted to text in the browser and never uploaded (limits: 5 MB, 50 PDF pages, 30 s, and a cap on the size a DOCX declares).
 - **Keys only in the environment file.** `.env` files are git-ignored and only `.env.example` templates are committed. CI uses a dummy key and never calls Gemini. Error messages carry the failure kind and status, never the key or raw SDK text.
 - **Dev-only playground.** The `/llm/*` routes for trying Gemini from Postman answer 404 when `NODE_ENV=production`, unless explicitly enabled.
 - **CORS for a single origin** (`WEB_ORIGIN`, no wildcard, no credentials). This only controls browsers: the API has no authentication yet, so keep it on localhost.
@@ -123,16 +124,18 @@ npm run start:dev
 cd web && npm ci && npm run dev
 ```
 
-Open http://localhost:3000, pick `synthetic-alex`, and paste one of the synthetic postings in `api/test/fixtures/jobs/*.txt`.
+Open http://localhost:3000, pick `synthetic-alex`, and paste one of the synthetic postings in `api/test/fixtures/jobs/*.txt`. The **Recent analyses** list shows, for the selected candidate, each job's stored recommendation and score, or *Not analyzed yet* (a job is shared between candidates; only its match is per candidate).
+
+You can also load your own CV from http://localhost:3000/profile instead of the CLI (step 3): add your name and city as terms to hide, press **Review**, check the redacted text, then **Save profile**. Run it on localhost only: the API has no authentication.
 
 ```bash
 # Evals (real Gemini calls, free-tier quota; needs the candidate from step 3)
 cd api && npm run eval
 
 # Tests: no network, no API key
-cd api && npm test                       # unit tests (720)
+cd api && npm test                       # unit tests (752)
 cd api && npm run test:e2e               # e2e, needs the database from step 1
-cd web && npm test                       # UI tests (90)
+cd web && npm test                       # UI tests (228)
 npm run lint && npm run build            # in api/ and in web/
 ```
 
@@ -155,7 +158,9 @@ The agent-facing guide for this repository is [`AGENTS.md`](AGENTS.md).
 Known limitations:
 
 - Not deployed: local Docker Compose only, no public demo URL.
-- No authentication. Keep the API on localhost; CORS does not protect it from non-browser clients.
+- No authentication. Keep the API on localhost; CORS does not protect it from non-browser clients. This matters more now that the UI can upload and delete profiles.
+- The DOCX import checks the size a file declares, but a crafted DOCX that lies about it can still make the browser tab that opens it use a lot of memory (the data never leaves the browser). A hard fix needs a terminable Worker.
+- Text files that are not UTF-8 are decoded with replacement characters; the UI warns when that happens.
 - Flags do not read `location.allowedRegions` yet (a role open only to "Brazil" does not flag an Argentine candidate).
 - Daylight saving time is approximated and the time zone table is small; unreadable zones are reported as `timezone_unparsed`.
 - Verdicts vary by model and run; stored jobs and matches record the configured model, not the one that answered after a fallback.
