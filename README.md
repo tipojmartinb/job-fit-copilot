@@ -10,7 +10,21 @@ I built it from my own job search, where reading dozens of postings and checking
 
 **Status:** MVP feature-complete (Days 1–7 of the plan) plus loading the profile and a per-candidate history from the UI, runs locally with Docker Compose, not deployed. Optional next step: analyze a posting from a link (see [Limitations and roadmap](#limitations-and-roadmap)).
 
-<!-- screenshots: added together with the owner -->
+## Screenshots
+
+All screenshots use a synthetic candidate and synthetic postings; no real CV or company appears.
+
+**A role the CV mostly fits: "Apply with caveats".** The score, the verdict counts, the flags and, below them, every requirement with its cited evidence.
+
+<img src="docs/images/analysis-apply.png" alt="Analysis result with the recommendation Apply with caveats, a 60% score, an informational time zone flag and the requirements list" width="760">
+
+**A role the candidate cannot take: "Skip" despite an 85.7% score.** Two deterministic blockers (US-only role, US work authorization) override the score, and each one quotes the posting text that triggered it.
+
+<img src="docs/images/analysis-blockers.png" alt="Analysis result with the recommendation Skip, an 85.7% score and two blocker flags: us_only and work_authorization" width="760">
+
+**Loading a CV with a privacy review step.** The Profile page shows the redacted text and the redaction counts before anything is saved or sent to Gemini.
+
+<img src="docs/images/profile-review.png" alt="Profile page review step showing what was removed from the CV and the redacted text" width="760">
 
 ## How it works
 
@@ -219,7 +233,8 @@ job-fit-copilot/
 ├── AGENTS.md                  guide for AI agents analyzing this repository
 ├── docs/
 │   ├── PLAN.md                plan, daily outcomes, API and data model
-│   └── DECISIONS.md           architecture decision records (ADR-001 to ADR-027)
+│   ├── DECISIONS.md           architecture decision records (ADR-001 to ADR-027)
+│   └── images/                README screenshots (synthetic data only)
 ├── api/                       NestJS 12 backend (README.md, AGENTS.md)
 ├── web/                       Next.js 16 frontend (README.md, AGENTS.md)
 ├── docker-compose.yml         local Postgres 17 + pgvector
